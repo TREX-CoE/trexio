@@ -1402,11 +1402,17 @@ class File:
    - ~TREXIO_INVALID_ARG_3~ -- the back end is not one of the above;
    - ~TREXIO_BACK_END_MISSING~ -- ~TREXIO_HDF5~ was requested of a build
      configured without HDF5;
-   - ~TREXIO_FILE_ERROR~ -- ~TREXIO_AUTO~ on a path that is neither a
-     directory nor an HDF5 file. Note that the detection is coarser than it
-     looks: ~trexio_text_inquire~ only asks whether the path is a directory,
-     so ~TREXIO_AUTO~ resolves *any* existing directory to the TEXT back end
-     rather than only a TREXIO one;
+   - ~TREXIO_FILE_ERROR~ -- the path exists but is not a TREXIO file. With
+     ~TREXIO_AUTO~ that means a path that is neither an HDF5 file nor a
+     directory holding ~metadata.txt~, the file the TEXT back end writes for
+     the ~metadata~ group when the file is created. With an explicit
+     ~TREXIO_TEXT~ that means a plain file, in any open mode, or a directory
+     that holds no ~metadata.txt~ opened for reading. Nothing is created or
+     modified when this is reported: no ~.lock~ and no ~metadata.txt~ are
+     written. An explicit ~TREXIO_TEXT~ request in ~'w'~ or ~'u'~ mode still
+     adopts an existing directory that holds no ~metadata.txt~, which is the
+     documented workflow where the user creates the directory before opening
+     it;
    - ~TREXIO_OPEN_ERROR~ -- the back end could not open the file, for instance
      because it does not exist in ~'r'~ mode or is not writable;
    - ~TREXIO_LOCK_ERROR~ -- the TEXT back end could not take the lock on the
@@ -1459,7 +1465,12 @@ class File:
   (e.g. ~ao_2e_int_eri.txt~, with its ~.size~ companion). All these
   names come from =trex.json=, which is generated from =trex.org=, and
   are hard-coded into the library by generator.py -- which is why the
-  user should tend to avoid renaming the ~.txt~ data files. The full
+  user should tend to avoid renaming the ~.txt~ data files. This
+  directory is recognised as a TREXIO file by the ~metadata.txt~ it
+  holds, written for the ~metadata~ group when the file is created, so a
+  directory without it is not a TREXIO file: ~TREXIO_AUTO~ and
+  ~trexio_inquire~ refuse it with ~TREXIO_FILE_ERROR~, while an explicit
+  ~TREXIO_TEXT~ request in ~'w'~ or ~'u'~ mode still adopts it. The full
   contents of the directory are described in the *TEXT back end*
   documentation.
 
@@ -1625,7 +1636,11 @@ trexio_open(const char* file_name, const char mode,
   }
 
   if (rc != TREXIO_SUCCESS) {
-    if (rc_open != NULL) *rc_open = TREXIO_OPEN_ERROR;
+    /* A back end may report that the path exists but is not a TREXIO file:
+       that names the problem better than the generic TREXIO_OPEN_ERROR, which
+       stays for every other initialization failure. */
+    if (rc_open != NULL) *rc_open = (rc == TREXIO_FILE_ERROR) ? TREXIO_FILE_ERROR
+                                                              : TREXIO_OPEN_ERROR;
     FREE(result);
     return NULL;
   }
@@ -2155,7 +2170,7 @@ def flush(trexio_file):
 
 ** File existence
 
-    ~trexio_inquire~ check whether TREXIO file exists.
+    ~trexio_inquire~ checks whether a TREXIO file exists.
 
     input parameters:
      ~file_name~     - string containing file name
@@ -2165,9 +2180,11 @@ def flush(trexio_file):
 
     It returns:
 
-    - ~TREXIO_SUCCESS~ if the ~file_name~ exists and if it correspond to a valid TREXIO file (i.e. a directory OR an HDF5 file)
-    - ~TREXIO_FILE_ERROR~ if ~file_name~ exists but it is not a TREXIO file
-    - ~TREXIO_FAILURE~ otherwise
+    - ~TREXIO_SUCCESS~ if ~file_name~ is a TREXIO file, that is an HDF5 file
+      or a directory that holds ~metadata.txt~
+    - ~TREXIO_FILE_ERROR~ if ~file_name~ exists but is not a TREXIO file, in
+      particular a directory that holds no ~metadata.txt~
+    - ~TREXIO_FAILURE~ if ~file_name~ does not exist
 
 Also, there is an implicit way to have the aforementioned functionality.
 Attempt to open a non-existing file with ~trexio_open~ function will result in a ~TREXIO_OPEN_ERROR~ exit code
@@ -2192,8 +2209,11 @@ trexio_inquire (const char* file_name)
   trexio_exit_code rc_text = trexio_text_inquire(file_name);
 
 #ifdef HAVE_HDF5
-  /* FILE_ERROR here means that the file exists but it is not a directory -> check with HDF5 */
-  if (rc_text == TREXIO_FILE_ERROR) {
+  /* A TEXT file is a directory that holds metadata.txt, so a FILE_ERROR on a
+     path that is not a directory may be a file in HDF5 format -> ask HDF5.
+     A directory is never an HDF5 file, and H5Fis_hdf5 returns -1 (not 0) on a
+     directory, which would turn the text FILE_ERROR into TREXIO_FAILURE. */
+  if (rc_text == TREXIO_FILE_ERROR && !trexio_text_dir_exists(file_name)) {
     trexio_exit_code rc_hdf5 = trexio_hdf5_inquire(file_name);
     return rc_hdf5;
   /* If rc_text is TREXIO_SUCCESS -> file is a TREXIO directory; TREXIO_FAILURE -> file/directory does not exist */
@@ -2551,8 +2571,14 @@ trexio_copy_directory_recursive(const char* source, const char* dest)
 
 ** File copy
 
-   ~trexio_cp~ copies a TREXIO file. The destination file
-   is not overwritten if it exists, an error is returned.
+   ~trexio_cp~ copies a TREXIO file. The destination must not exist at
+   all: a TREXIO file, a plain file or a plain directory already sitting
+   there is reported as ~TREXIO_FILE_ERROR~. Refusing only an existing
+   TREXIO file would not be enough, because the copy primitives below
+   overwrite silently when they are handed a destination that is already
+   there (a plain file is truncated and rewritten, an existing directory
+   is reused and the files inside it are replaced), so this check is the
+   only thing that protects the destination.
 
    The copy is made by the portable file and directory operations
    described below, not by invoking =cp=, so it needs no shell and no
@@ -2614,8 +2640,13 @@ trexio_cp(const char* source, const char* dest)
 #endif
   assert (back_end_local != TREXIO_AUTO);
 
-  if (trexio_inquire(dest) == TREXIO_SUCCESS) {
-    /* Destination file already exists */
+  /* The destination must not exist at all: trexio_inquire returns
+     TREXIO_FAILURE exactly when nothing is there, TREXIO_SUCCESS for a TREXIO
+     file and TREXIO_FILE_ERROR for anything else that exists. Refusing only an
+     existing TREXIO file would let the copy primitives below overwrite a plain
+     file or merge into a plain directory, which they do silently. */
+  if (trexio_inquire(dest) != TREXIO_FAILURE) {
+    /* Anything already exists at the destination */
     return TREXIO_FILE_ERROR;
   }
 
