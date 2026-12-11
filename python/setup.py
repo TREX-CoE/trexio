@@ -4,7 +4,7 @@ setup.py file for TREXIO Python package
 """
 
 
-import os, sys
+import os, sys, glob
 from setuptools import setup, Extension
 
 def parse_setuppy_commands():
@@ -38,7 +38,13 @@ if numpy_isUndefined and not skip_dependency_checks:
 
 rootpath = os.path.dirname(os.path.abspath(__file__))
 srcpath = os.path.join(rootpath, 'src')
-c_files = ['trexio.c', 'trexio_text.c', 'trexio_memory.c']
+# The library is generated as one C file per data category, and src/ here holds
+# exactly the units staged for the current configuration, so listing it is
+# enough. Sort the names to keep the compilation order reproducible, and leave
+# trexio_hdf5.c out: the HDF5 block below appends it with its own flags.
+c_files = sorted(os.path.basename(code) for code in
+                 glob.glob(os.path.join(srcpath, 'trexio*.c'))
+                 if os.path.basename(code) != 'trexio_hdf5.c')
 
 
 with open("README.md", "r") as fh:
