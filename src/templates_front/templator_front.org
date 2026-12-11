@@ -573,6 +573,7 @@ PYTREXIO_MAX_STR_LENGTH = 2048
    | ~TREXIO_INVALID_ARG_14~          |   44 | 'Invalid argument 14'                          |
    | ~TREXIO_CORRUPTION_ATTEMPT~      |   45 | 'File offset is wrong, corruption risk'        |
    | ~TREXIO_AMBIGUOUS_CARTESIAN~     |   46 | 'Both cartesian and cartesian_shell written'   |
+   | ~TREXIO_MISSING_CARTESIAN~       |   47 | 'Missing cartesian/cartesian_shell'            |
 
    # We need to force Emacs not to indent the Python code:
    # -*- org-src-preserve-indentation: t
@@ -665,6 +666,7 @@ return '\n'.join(result)
    #define TREXIO_INVALID_ARG_14          ((trexio_exit_code) 44)
    #define TREXIO_CORRUPTION_ATTEMPT      ((trexio_exit_code) 45)
    #define TREXIO_AMBIGUOUS_CARTESIAN     ((trexio_exit_code) 46)
+   #define TREXIO_MISSING_CARTESIAN       ((trexio_exit_code) 47)
    #+end_src
 
    #+begin_src f90 :tangle prefix_fortran.f90 :exports none
@@ -716,6 +718,7 @@ return '\n'.join(result)
       integer(trexio_exit_code), parameter :: TREXIO_INVALID_ARG_14          = 44
       integer(trexio_exit_code), parameter :: TREXIO_CORRUPTION_ATTEMPT      = 45
       integer(trexio_exit_code), parameter :: TREXIO_AMBIGUOUS_CARTESIAN     = 46
+      integer(trexio_exit_code), parameter :: TREXIO_MISSING_CARTESIAN       = 47
    #+end_src
 
    #+begin_src python :tangle prefix_python.py :exports none
@@ -768,6 +771,7 @@ return '\n'.join(result)
    TREXIO_INVALID_ARG_14          = 44
    TREXIO_CORRUPTION_ATTEMPT      = 45
    TREXIO_AMBIGUOUS_CARTESIAN     = 46
+   TREXIO_MISSING_CARTESIAN       = 47
    #+end_src
    :end:
 
@@ -931,6 +935,9 @@ return '\n'.join(result)
      break;
    case TREXIO_AMBIGUOUS_CARTESIAN:
      return "Both cartesian and cartesian_shell written";
+     break;
+   case TREXIO_MISSING_CARTESIAN:
+     return "Missing cartesian/cartesian_shell";
      break;
    #+end_example
 
@@ -1925,10 +1932,12 @@ end interface
     own -- ~electron_num~, ~electron_up_num~ and ~electron_dn_num~ are
     derived from each other there -- and which can fail, so
     ~trexio_close~ can return ~TREXIO_INVALID_ELECTRON_NUM~,
-    ~TREXIO_INVALID_DETERMINANT_NUM~ or ~TREXIO_AMBIGUOUS_CARTESIAN~.
-    With the TEXT back end it then writes out any group still held in
-    memory, so a failure reported here can be a failure to write the
-    file.
+    ~TREXIO_INVALID_DETERMINANT_NUM~, ~TREXIO_AMBIGUOUS_CARTESIAN~ or
+    ~TREXIO_MISSING_CARTESIAN~. A file that holds no basis group at all,
+    a geometry only for instance, has no cartesian flag to state and is
+    not concerned by the last two. With the TEXT back end it then writes
+    out any group still held in memory, so a failure reported here can be
+    a failure to write the file.
 
     Those checks are not all tied to the mode, though: the
     electron-count completions only run on a file opened for writing,
@@ -2850,16 +2859,15 @@ end interface
      close fails with ~TREXIO_INVALID_DETERMINANT_NUM~.
    - the cartesian/spherical flags are checked, for each basis group with its
      basis set: ~ao~ with ~basis~, ~auxao~ with ~auxbasis~ and ~auxao2~ with
-     ~auxbasis2~. A valid file states the character of each basis exactly
-     once: either its ~cartesian~ attribute for all shells at once, or its
-     ~cartesian_shell~ array shell by shell. Writing both for the same group
-     is ambiguous and makes the close fail with
-     ~TREXIO_AMBIGUOUS_CARTESIAN~ -- so a program that writes one of them
-     must not also write the other, and will only find out at close time.
-     Writing neither is accepted, but then
-     a reader has to fall back on a default, and a default could change
-     between versions of the specification -- so a writer should state one of
-     the two even though the library does not insist on it.
+     ~auxbasis2~. A file that has a basis group states the character of that
+     basis exactly once: either its ~cartesian~ attribute for all shells at
+     once, or its ~cartesian_shell~ array shell by shell. Writing both for
+     the same group is ambiguous and makes the close fail with
+     ~TREXIO_AMBIGUOUS_CARTESIAN~; writing neither leaves the basis
+     undefined and makes it fail with ~TREXIO_MISSING_CARTESIAN~. A group
+     counts as present when its ~num~ is defined, so a file that holds only
+     a geometry has no basis group and nothing to state. Both checks run
+     whatever the mode, so ~trexio_close~ is where a program finds out.
 
     #+begin_src c :tangle trexio_private.h :exports none
 trexio_exit_code trexio_pre_close(trexio_t* file);
@@ -2973,24 +2981,31 @@ trexio_pre_close (trexio_t* file)
     }
   }
 
-  /* Cartesian/spherical mutual exclusion, for every basis group:
-   * a file states the character of a basis at most once -- at most one of
+  /* Cartesian/spherical character, for every basis group:
+   * a group that is present states it exactly once -- one of
    * <grp>.cartesian and <grp>.cartesian_shell, for grp in ao, auxao, auxao2.
-   * Having both is ambiguous and makes the file invalid. Writing neither is
-   * accepted: a reader then takes the per-shell value from cartesian_shell
-   * when that array is present, and from a default otherwise. */
+   * Both is ambiguous; neither leaves the basis undefined. A group counts as
+   * present when its <grp>.num is defined, so a file that holds only a
+   * geometry has no basis group and nothing to state. */
   {
-    bool ambiguous =
-      (trexio_has_ao_cartesian(file)           == TREXIO_SUCCESS &&
-       trexio_has_ao_cartesian_shell(file)     == TREXIO_SUCCESS) ||
-      (trexio_has_auxao_cartesian(file)        == TREXIO_SUCCESS &&
-       trexio_has_auxao_cartesian_shell(file)  == TREXIO_SUCCESS) ||
-      (trexio_has_auxao2_cartesian(file)       == TREXIO_SUCCESS &&
-       trexio_has_auxao2_cartesian_shell(file) == TREXIO_SUCCESS);
+#define TREXIO_CHECK_CARTESIAN(GROUP)                                         \
+    do {                                                                      \
+      const bool present =                                                    \
+        (trexio_has_##GROUP##_num(file) == TREXIO_SUCCESS);                   \
+      const bool cartesian =                                                  \
+        (trexio_has_##GROUP##_cartesian(file) == TREXIO_SUCCESS);             \
+      const bool cartesian_shell =                                            \
+        (trexio_has_##GROUP##_cartesian_shell(file) == TREXIO_SUCCESS);       \
+      if (cartesian && cartesian_shell) return TREXIO_AMBIGUOUS_CARTESIAN;    \
+      if (present && !cartesian && !cartesian_shell)                          \
+        return TREXIO_MISSING_CARTESIAN;                                      \
+    } while (0)
 
-    if (ambiguous) {
-      return TREXIO_AMBIGUOUS_CARTESIAN;
-    }
+    TREXIO_CHECK_CARTESIAN(ao);
+    TREXIO_CHECK_CARTESIAN(auxao);
+    TREXIO_CHECK_CARTESIAN(auxao2);
+
+#undef TREXIO_CHECK_CARTESIAN
   }
 
   return TREXIO_SUCCESS;

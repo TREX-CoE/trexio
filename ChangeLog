@@ -12,6 +12,14 @@ Unreleased
   TREXIO_AMBIGUOUS_CARTESIAN error code (46) returned by trexio_close when a
   file sets both ao.cartesian and ao.cartesian_shell (the same mutual
   exclusion is enforced for auxao and auxao2)
+- A file that has a basis group must now state its cartesian/spherical
+  character exactly once: setting neither ao.cartesian nor
+  ao.cartesian_shell (same for auxao and auxao2) makes trexio_close return
+  the new TREXIO_MISSING_CARTESIAN error code (47), in every mode. Files
+  with no basis group at all, a geometry only for instance, are unaffected;
+  files that carry a basis set but no cartesian flag are now rejected, and
+  must be fixed by their writer (cartesian has been part of the format since
+  TREXIO 1.0)
 - Added the auxbasis, auxbasis2, auxao and auxao2 groups for auxiliary basis
   sets, and the densityfit group
 - The Python API is now built by both build systems (./configure --enable-python

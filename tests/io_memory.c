@@ -153,6 +153,16 @@ int main(void)
   CHECK_RC(trexio_write_auxao_cartesian_shell(f, aux_shell_flags));
   CHECK_RC(trexio_close(f));
 
+  /* a basis group with no statement at all: refused at close */
+  f = trexio_open("io_memory_dummy", 'w', TREXIO_MEMORY, &rc);
+  if (rc != TREXIO_SUCCESS) {
+    printf("FAIL reopen: %d (%s)\n", rc, trexio_string_of_error(rc));
+    return 1;
+  }
+  CHECK_RC(trexio_write_basis_shell_num(f, 2));
+  CHECK_RC(trexio_write_ao_num(f, 6));
+  EXPECT(trexio_close(f) == TREXIO_MISSING_CARTESIAN);
+
   if (failures == 0) {
     printf("io_memory: all checks passed\n");
     return 0;

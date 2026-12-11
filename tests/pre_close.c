@@ -140,6 +140,18 @@ static int test_pre_close_3 (const char* file_name, const back_end_t backend)
   assert(rc == TREXIO_AMBIGUOUS_CARTESIAN);
   printf("Correctly detected ambiguous cartesian/cartesian_shell at close.\n");
 
+/*--- The file stays inconsistent on disk: a reader closing it gets the same
+      code, where it means the file is invalid rather than that a read
+      failed ---*/
+
+  file = trexio_open(file_name, 'r', backend, &rc);
+  assert(file != NULL);
+  assert(rc == TREXIO_SUCCESS);
+  assert(trexio_has_ao_cartesian(file) == TREXIO_SUCCESS);
+  assert(trexio_has_ao_cartesian_shell(file) == TREXIO_SUCCESS);
+  rc = trexio_close(file);
+  assert(rc == TREXIO_AMBIGUOUS_CARTESIAN);
+
 /*================= END OF TEST ==================*/
 
   return 0;
@@ -154,10 +166,6 @@ static int test_cartesian_valid_writes (const char* file_name, const back_end_t 
   trexio_exit_code rc;
 
 /*--- Only ao.cartesian (should succeed) ---*/
-
-  // Cleanup from test_pre_close_3 if the file still exists
-  rc = RM_COMMAND_RESULT;
-  assert(rc == 0);
 
   file = trexio_open(file_name, 'w', backend, &rc);
   assert(file != NULL);
@@ -303,6 +311,142 @@ static int test_cartesian_across_groups (const char* file_name, const back_end_t
 
   assert(trexio_has_ao_cartesian(file) == TREXIO_SUCCESS);
   assert(trexio_has_auxao_cartesian_shell(file) == TREXIO_SUCCESS);
+
+  rc = trexio_close(file);
+  assert(rc == TREXIO_SUCCESS);
+
+/*================= END OF TEST ==================*/
+
+  return 0;
+}
+
+
+static int test_cartesian_missing (const char* file_name, const back_end_t backend)
+{
+/* Test that an ao group that states neither ao.cartesian nor ao.cartesian_shell
+   fails with TREXIO_MISSING_CARTESIAN, for a writer and for a reader */
+
+  trexio_t* file = NULL;
+  trexio_exit_code rc;
+
+/*================= START OF TEST ==================*/
+
+  // open file in 'w' mode
+  file = trexio_open(file_name, 'w', backend, &rc);
+  assert(file != NULL);
+  assert(rc == TREXIO_SUCCESS);
+
+  // basis.shell_num and ao.num make the ao group present, without any
+  // cartesian/spherical information
+  int32_t shell_num = 2;
+  rc = trexio_write_basis_shell_num(file, shell_num);
+  assert(rc == TREXIO_SUCCESS);
+
+  int32_t ao_num = 6;
+  rc = trexio_write_ao_num(file, ao_num);
+  assert(rc == TREXIO_SUCCESS);
+
+  rc = trexio_close(file);
+  assert(rc == TREXIO_MISSING_CARTESIAN);
+
+/*--- Reopen read-only: the file is invalid, and says so at close ---*/
+
+  file = trexio_open(file_name, 'r', backend, &rc);
+  assert(file != NULL);
+  assert(rc == TREXIO_SUCCESS);
+
+  assert(trexio_has_ao_cartesian(file) == TREXIO_HAS_NOT);
+  assert(trexio_has_ao_cartesian_shell(file) == TREXIO_HAS_NOT);
+
+  rc = trexio_close(file);
+  assert(rc == TREXIO_MISSING_CARTESIAN);
+
+/*================= END OF TEST ==================*/
+
+  return 0;
+}
+
+
+static int test_cartesian_missing_auxao (const char* file_name, const back_end_t backend)
+{
+/* Test that an auxao group with neither flag fails with TREXIO_MISSING_CARTESIAN */
+
+  trexio_t* file = NULL;
+  trexio_exit_code rc;
+
+/*================= START OF TEST ==================*/
+
+  file = trexio_open(file_name, 'w', backend, &rc);
+  assert(file != NULL);
+  assert(rc == TREXIO_SUCCESS);
+
+  int32_t auxbasis_shell_num = 2;
+  rc = trexio_write_auxbasis_shell_num(file, auxbasis_shell_num);
+  assert(rc == TREXIO_SUCCESS);
+
+  int32_t auxao_num = 6;
+  rc = trexio_write_auxao_num(file, auxao_num);
+  assert(rc == TREXIO_SUCCESS);
+
+  rc = trexio_close(file);
+  assert(rc == TREXIO_MISSING_CARTESIAN);
+
+/*================= END OF TEST ==================*/
+
+  return 0;
+}
+
+
+static int test_cartesian_missing_auxao2 (const char* file_name, const back_end_t backend)
+{
+/* Test that an auxao2 group with neither flag fails with TREXIO_MISSING_CARTESIAN */
+
+  trexio_t* file = NULL;
+  trexio_exit_code rc;
+
+/*================= START OF TEST ==================*/
+
+  file = trexio_open(file_name, 'w', backend, &rc);
+  assert(file != NULL);
+  assert(rc == TREXIO_SUCCESS);
+
+  int32_t auxbasis2_shell_num = 2;
+  rc = trexio_write_auxbasis2_shell_num(file, auxbasis2_shell_num);
+  assert(rc == TREXIO_SUCCESS);
+
+  int32_t auxao2_num = 6;
+  rc = trexio_write_auxao2_num(file, auxao2_num);
+  assert(rc == TREXIO_SUCCESS);
+
+  rc = trexio_close(file);
+  assert(rc == TREXIO_MISSING_CARTESIAN);
+
+/*================= END OF TEST ==================*/
+
+  return 0;
+}
+
+
+static int test_no_basis (const char* file_name, const back_end_t backend)
+{
+/* Test that a file holding only a geometry has no basis group, and closes */
+
+  trexio_t* file = NULL;
+  trexio_exit_code rc;
+
+/*================= START OF TEST ==================*/
+
+  file = trexio_open(file_name, 'w', backend, &rc);
+  assert(file != NULL);
+  assert(rc == TREXIO_SUCCESS);
+
+  int32_t nucleus_num = 2;
+  rc = trexio_write_nucleus_num(file, nucleus_num);
+  assert(rc == TREXIO_SUCCESS);
+
+  double coord[6] = {0., 0., 0., 0., 0., 1.4};
+  rc = trexio_write_nucleus_coord(file, coord);
+  assert(rc == TREXIO_SUCCESS);
 
   rc = trexio_close(file);
   assert(rc == TREXIO_SUCCESS);
@@ -465,32 +609,61 @@ int main()
 /*============== Test launcher ================*/
 
   int rc;
+
+  /* Each test opens TREXIO_FILE in 'w' mode, and a text-backend file is a
+     directory that only loses the groups it rewrites, so a path left over
+     from an earlier test -- or from an aborted run -- can carry an attribute
+     into the next one. Every step therefore starts from a clean path. */
+
   rc = RM_COMMAND_RESULT;
   assert (rc == 0);
 
   test_pre_close_1 (TREXIO_FILE, TEST_BACKEND);
   rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
   test_pre_close_2 (TREXIO_FILE, TEST_BACKEND);
+  rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
   test_pre_close_3 (TREXIO_FILE, TEST_BACKEND);
   rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
   test_cartesian_valid_writes (TREXIO_FILE, TEST_BACKEND);
   rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
   test_pre_close_auxao_ambiguous (TREXIO_FILE, TEST_BACKEND);
   rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
   test_pre_close_auxao2_ambiguous (TREXIO_FILE, TEST_BACKEND);
   rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
   test_pre_close_auxao_valid (TREXIO_FILE, TEST_BACKEND);
   rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
   test_cartesian_across_groups (TREXIO_FILE, TEST_BACKEND);
   rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
 
+  test_cartesian_missing (TREXIO_FILE, TEST_BACKEND);
+  rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
+
+  test_cartesian_missing_auxao (TREXIO_FILE, TEST_BACKEND);
+  rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
+
+  test_cartesian_missing_auxao2 (TREXIO_FILE, TEST_BACKEND);
+  rc = RM_COMMAND_RESULT;
+  assert (rc == 0);
+
+  test_no_basis (TREXIO_FILE, TEST_BACKEND);
+  rc = RM_COMMAND_RESULT;
   assert (rc == 0);
 
   return 0;

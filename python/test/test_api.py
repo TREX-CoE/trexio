@@ -268,8 +268,10 @@ class TestIO:
     def test_sparse(self):
         """Write a sparse array."""
         self.open()
-        # write ao_num (needed later to write sparse ao_2e_int_eri integrals)
+        # write ao_num (needed later to write sparse ao_2e_int_eri integrals),
+        # and the cartesian flag every basis group has to state
         trexio.write_ao_num(self.test_file, ao_num)
+        trexio.write_ao_cartesian(self.test_file, 1)
         # one complete write (no chunking)
         offset = 0
         trexio.write_ao_2e_int_eri(self.test_file, offset, num_integrals, indices, values)
