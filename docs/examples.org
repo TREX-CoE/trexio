@@ -293,9 +293,10 @@ program print_energy
     Reading is done with OpenMP. Each thread reads its own buffer, and
     the buffers are then processed in parallel.
 
-    Reading the file requires a lock, so it is done in a critical
-    section. The ~offset~ variable is shared, and it is incremented in
-    the critical section. For each read, the function returns in
+    The TREXIO call takes the lock of the file handle itself, so the
+    critical section is there for the ~offset~ variable: it is shared,
+    and it is incremented in the critical section, so two threads never
+    request the same block. For each read, the function returns in
     ~icount~ the number of read integrals, so this variable needs also
     to be protected in the critical section when modified.
     

@@ -23,6 +23,12 @@ Unreleased
 - The OCaml binding has moved to the standalone repository
   https://github.com/trex-coe/trexio_ocaml (still installed with
   `opam install trexio`).
+- The front end now takes the thread lock of the file handle around every
+  back-end call, so two threads can read through the same handle, and string
+  datasets are tokenized with the reentrant variant of `strtok`. A sequence of
+  calls is still not atomic; `trexio_set_state` and `trexio_set_one_based` must
+  be called before the handle is shared, and `trexio_close` only once no other
+  thread uses it.
 
 2.6.1
 -----

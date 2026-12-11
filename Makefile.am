@@ -161,6 +161,10 @@ TEST_FILES = \
     tests/template_text.c \
     tests/test_f.f90 \
     tests/test_macros.h \
+    tests/threads.c \
+    tests/threads_hdf5.c \
+    tests/threads_memory.c \
+    tests/threads_text.c \
     tests/trexio_f.f90
 
 EXTRA_DIST += $(TEST_FILES)
@@ -183,7 +187,9 @@ TESTS_C = \
   tests/io_all \
   tests/io_memory \
   tests/pre_close \
-  tests/nao_radial
+  tests/nao_radial \
+  tests/threads_text \
+  tests/threads_memory
 
 if HAVE_HDF5
 TESTS_C += \
@@ -200,7 +206,8 @@ TESTS_C += \
   tests/io_str_hdf5 \
   tests/io_dset_str_hdf5 \
   tests/delete_group_hdf5 \
-  tests/overwrite_all_hdf5
+  tests/overwrite_all_hdf5 \
+  tests/threads_hdf5
 endif
 
 TESTS = $(TESTS_C)
