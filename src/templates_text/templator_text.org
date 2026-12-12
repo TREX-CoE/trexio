@@ -162,6 +162,7 @@ trexio_exit_code trexio_text_lock(trexio_t* const file);
 trexio_exit_code trexio_text_unlock(trexio_t* const file);
 trexio_exit_code trexio_text_flush(trexio_t* const file);
 bool trexio_text_file_exists(const char* file_name);
+bool trexio_text_dir_exists(const char* file_name);
     #+end_src
 
     #+begin_src c :tangle basic_text.c
@@ -179,34 +180,60 @@ trexio_text_file_exists (const char* file_name)
 }
     #+end_src
 
+  A TREXIO text file is a directory that holds a =metadata.txt= file, which
+  is the file written for the metadata group when the file is created.
+  Recognising one therefore needs two questions asked of the file system:
+  whether the path exists and is a directory, and whether that directory
+  holds the marker file. The two functions below answer them separately, and
+  ~trexio_text_inquire~ combines them into the single verdict the rest of the
+  library uses. A directory without =metadata.txt= is not a TREXIO file, so it
+  is reported as ~TREXIO_FILE_ERROR~ -- the path exists, but it holds no
+  TREXIO data -- while an absent path is ~TREXIO_FAILURE~.
+
+    #+begin_src c :tangle basic_text.c
+bool
+trexio_text_dir_exists (const char* file_name)
+{
+  /* Check if the path with "file_name" exists and is a directory */
+  struct stat st;
+
+  if (stat(file_name, &st) != 0) return false;
+
+#if defined(S_IFDIR)
+  return (st.st_mode & S_IFDIR) != 0;
+#elif defined(S_ISDIR)
+  return S_ISDIR(st.st_mode) != 0;
+#else
+  printf("Some important macros are missing for directory handling.\n");
+  return false;
+#endif
+}
+    #+end_src
+
     #+begin_src c :tangle basic_text.c
 trexio_exit_code
 trexio_text_inquire (const char* file_name)
 {
-  /* Check if the file with "file_name" exists and that it is a directory */
-  struct stat st;
+  /* A TREXIO text file is a directory that holds metadata.txt */
+  if (file_name == NULL) return TREXIO_INVALID_ARG_1;
 
-  int rc = stat(file_name, &st);
-
-  bool file_exists = rc == 0;
-
-  if (file_exists) {
-
-    bool is_a_directory = false;
-#if defined(S_IFDIR)
-    is_a_directory = st.st_mode & S_IFDIR;
-#elif defined(S_ISDIR)
-    is_a_directory = S_ISDIR(st.st_mode);
-#else
-    printf("Some important macros are missing for directory handling.\n");
-    return TREXIO_FAILURE;
-#endif
-    if (!is_a_directory) return TREXIO_FILE_ERROR;
-
-    return TREXIO_SUCCESS;
-  } else {
-    return TREXIO_FAILURE;
+  if (!trexio_text_dir_exists(file_name)) {
+    /* The path exists but it is not a directory -> not a TREXIO file;
+       it does not exist at all -> nothing to inquire about */
+    return trexio_text_file_exists(file_name) ? TREXIO_FILE_ERROR : TREXIO_FAILURE;
   }
+
+  /* Look for the metadata file inside that directory */
+  char metadata_file_name[TREXIO_MAX_FILENAME_LENGTH];
+
+  int rc_len = snprintf(metadata_file_name, sizeof(metadata_file_name),
+                        "%s/%s", file_name, "metadata.txt");
+  /* The directory name is too long to hold the path of its metadata file */
+  if (rc_len < 0 || rc_len >= (int) sizeof(metadata_file_name)) {
+    return TREXIO_FILE_ERROR;
+  }
+
+  return trexio_text_file_exists(metadata_file_name) ? TREXIO_SUCCESS : TREXIO_FILE_ERROR;
 }
     #+end_src
 
@@ -237,6 +264,16 @@ char* mkdtemp(char* template) {
 #endif
     #+end_src
 
+  Before the lock file is created, ~trexio_text_init~ decides whether the
+  directory it was given already exists, and whether it is a TREXIO file.
+  A path that exists but is not a directory is a ~TREXIO_FILE_ERROR~, and so
+  is an explicit read request on a directory that holds no =metadata.txt=;
+  that second check happens before the lock file is written, so a refused
+  open leaves nothing behind. A write or update request keeps adopting an
+  existing directory -- the directory is filled in as the caller writes into
+  it, and =metadata.txt= appears when the file is closed -- while an absent
+  path is created in those modes and is a ~TREXIO_READONLY~ in read mode.
+
     #+begin_src c :tangle basic_text.c
 trexio_exit_code
 trexio_text_init (trexio_t* const file)
@@ -249,18 +286,24 @@ trexio_text_init (trexio_t* const file)
   /* Put all pointers to NULL but leave parent untouched */
   memset(&(f->parent)+1,0,sizeof(trexio_text_t)-sizeof(trexio_t));
 
-  /* Check if directory exists */
-  trexio_exit_code rc;
-  rc = trexio_text_inquire(file->file_name);
-  /* TREXIO file exists but is not  a directory */
-  if (rc == TREXIO_FILE_ERROR) return rc;
-  /* If directory does not exist - create it in write mode */
-  if (rc == TREXIO_FAILURE) {
+  /* Check if the directory exists */
+  if (!trexio_text_dir_exists(file->file_name)) {
 
+    /* The path exists but is not a directory: it cannot be a TREXIO file */
+    if (trexio_text_file_exists(file->file_name)) return TREXIO_FILE_ERROR;
+
+    /* If the directory does not exist - create it in write mode */
     if (file->mode == 'r') return TREXIO_READONLY;
 
     int rc_dir = TREXIO_MKDIR(file->file_name, 0777);
     if (rc_dir != 0) return TREXIO_ERRNO;
+
+  } else if (file->mode == 'r') {
+
+    /* Reading an existing directory requires a TREXIO file inside it.
+       Checked before the lock file is created, so that a refused open
+       does not leave a lock file behind. */
+    if (trexio_text_inquire(file->file_name) != TREXIO_SUCCESS) return TREXIO_FILE_ERROR;
 
   }
 
