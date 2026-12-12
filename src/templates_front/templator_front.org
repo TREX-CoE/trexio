@@ -345,11 +345,26 @@ typedef int32_t trexio_exit_code;
   The file handle carries a mutex, so =trexio_mutex_t= below keeps
   =struct trexio_s= platform-independent. Windows has no pthreads: it maps
   to an =SRWLOCK=, which needs no teardown, so =TREXIO_MUTEX_DESTROY= is a
-  no-op there. The lock is merely created with the handle and released with
-  it, as no code path takes it yet. Both macros yield an =int= return code,
-  zero on success, as =trexio_open= and =trexio_close= expect. They are
-  macros and not =static inline= because =--enable-debug= combines
-  =-Winline=, =-Werror= and =-fno-inline=, making any =inline= function fatal.
+  no-op there. =TREXIO_MUTEX_INIT= yields an =int= return code, zero on
+  success, as =trexio_open= expects. =TREXIO_MUTEX_LOCK= and
+  =TREXIO_MUTEX_UNLOCK= are statements, not values: they are called for
+  their side effect and their return code is discarded, as there is no error
+  path to report a failed lock through. All of them are macros and not
+  =static inline= because =--enable-debug= combines =-Winline=, =-Werror=
+  and =-fno-inline=, making any =inline= function fatal.
+
+  Every front-end function that calls a back end takes this lock around the
+  dispatch and releases it as soon as the back end has returned. That is the
+  layer where the mutable state lives, since the back ends keep it in the
+  handle: the TEXT back end caches the group structs there on first read,
+  HDF5 keeps the =hid_t= identifiers there, and the in-memory back end *is*
+  the handle. The lock is taken at the =switch (file->back_end)= and not at
+  the public entry point: no front-end function is ever called from inside
+  one of those switches, so a plain mutex cannot be re-entered by the thread
+  that already holds it. The four functions that run without a live shared
+  handle -- =trexio_open= (no handle yet), =trexio_close= (destroys the
+  mutex), =trexio_inquire= and =trexio_cp= (file names, not handles) -- do
+  not take it.
 
   #+begin_src c :tangle prefix_s_front.h :noweb yes
 <<header>>
@@ -365,11 +380,15 @@ typedef int32_t trexio_exit_code;
 typedef SRWLOCK trexio_mutex_t;
 #define TREXIO_MUTEX_INIT(mutex)    (InitializeSRWLock(mutex), 0)
 #define TREXIO_MUTEX_DESTROY(mutex) ((void) (mutex), 0)
+#define TREXIO_MUTEX_LOCK(mutex)    AcquireSRWLockExclusive(mutex)
+#define TREXIO_MUTEX_UNLOCK(mutex)  ReleaseSRWLockExclusive(mutex)
 #else
 #include <pthread.h>
 typedef pthread_mutex_t trexio_mutex_t;
 #define TREXIO_MUTEX_INIT(mutex)    pthread_mutex_init((mutex), NULL)
 #define TREXIO_MUTEX_DESTROY(mutex) pthread_mutex_destroy(mutex)
+#define TREXIO_MUTEX_LOCK(mutex)    ((void) pthread_mutex_lock(mutex))
+#define TREXIO_MUTEX_UNLOCK(mutex)  ((void) pthread_mutex_unlock(mutex))
 #endif
   #+end_src
 
@@ -466,6 +485,21 @@ PYTREXIO_MAX_STR_LENGTH = 2048
 #define FREE(X) { free(X) ; (X)=NULL; }
    #+end_src
 
+   The strings of a string dataset are stored one per line. They are not
+   split with ~strtok~, which keeps the position of the next token in a
+   global variable: two threads tokenizing two different strings would step
+   on each other even with the handle locked. The reentrant variants are not
+   used either, because the POSIX one (~strtok~ with a trailing ~_r~) and the
+   Microsoft one (~strtok~ with a trailing ~_s~) are extensions, so neither is
+   guaranteed to be declared when the C sources are compiled as ISO C, which
+   the Python package does with ~-std=c99~. The fields are therefore picked in
+   place with a cursor walking the buffer and ~strchr~, which is ISO C in
+   every translation unit.
+
+   Consequence of doing it field by field: consecutive delimiters are no
+   longer collapsed. An empty field stays empty, and the fields after it keep
+   their position instead of being shifted up.
+
    The maximum string size for the filenames is 4096 characters.
    #+begin_src c :tangle trexio_private.h
 #define TREXIO_MAX_FILENAME_LENGTH 4096
@@ -473,12 +507,27 @@ PYTREXIO_MAX_STR_LENGTH = 2048
 
 * Front end
 
-  TREXIO is intended to be thread-safe, but is not yet: the file handle carries
-  a lock and no code path takes it, so two threads using the same ~trexio_t~
-  handle at the same time are not currently protected against each other. This
-  is a bug rather than a design decision, and it is being fixed; until then the
-  caller has to serialize such calls itself -- see the OpenMP example in the
-  *Examples* section, which reads inside a critical section for this reason.
+  Every front end function that calls a back end does so while holding the
+  lock of the ~trexio_t~ handle it was given, and holds it for that dispatch
+  only. Two threads can therefore share one handle: reads do not corrupt the
+  group structure the TEXT back end caches in the handle, the HDF5 identifiers
+  stored there stay consistent, and a call never sees a half-written
+  structure. Three things remain the caller's business.
+
+  - A *sequence* of calls is not atomic. ~trexio_has_nucleus_num~ followed by
+    ~trexio_read_nucleus_num~ can interleave with another thread's write, and
+    two writers of the same chunked dataset must be serialized by the caller.
+    This includes ~trexio_write_determinant_list~, which reads
+    ~determinant_num~, appends to the list and rewrites the count in update
+    mode.
+  - ~trexio_set_state~, ~trexio_set_one_based~ and ~trexio_close~ write to or
+    destroy the handle itself: call the first two before the handle is shared,
+    and close it only when no other thread uses it.
+  - The libraries underneath keep their own constraints: HDF5 has to be built
+    with ~--enable-threadsafe~ before two different handles are used from two
+    threads, and the ~fcntl~ lock of the TEXT back end separates processes,
+    not threads.
+
   Handles to different files are independent, subject to the single-writer
   restriction described under *Read/write behavior*.
 
@@ -2100,6 +2149,8 @@ trexio_flush (trexio_t* file)
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
   /* Terminate the back end */
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -2115,7 +2166,8 @@ trexio_flush (trexio_t* file)
     rc = trexio_hdf5_flush(file);
     break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -2123,6 +2175,7 @@ trexio_flush (trexio_t* file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   return rc;
 }
@@ -3108,19 +3161,26 @@ trexio_has_$group$ (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_$group$(file);
+    rc = trexio_text_has_$group$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_$group$(file);
+    rc = trexio_memory_has_$group$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_$group$(file);
+    rc = trexio_hdf5_has_$group$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -3128,8 +3188,9 @@ trexio_has_$group$ (trexio_t* const file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -3223,6 +3284,7 @@ trexio_read_$group_num$_64 (trexio_t* const file, $group_num_dtype_double$* cons
 
   trexio_exit_code rc = TREXIO_GROUP_READ_ERROR;
 
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -3246,6 +3308,7 @@ trexio_read_$group_num$_64 (trexio_t* const file, $group_num_dtype_double$* cons
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   if (rc != TREXIO_SUCCESS) return rc;
 
@@ -3271,27 +3334,35 @@ trexio_write_$group_num$_64 (trexio_t* const file, const $group_num_dtype_double
     num_write -= ($group_num_dtype_double$) 1;
   }
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_write_$group_num$(file, num_write);
+    rc = trexio_text_write_$group_num$(file, num_write);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_write_$group_num$(file, num_write);
+    rc = trexio_memory_write_$group_num$(file, num_write);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_write_$group_num$(file, num_write);
+    rc = trexio_hdf5_write_$group_num$(file, num_write);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
     return trexio_json_write_$group_num$(file, num_write);
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -3308,6 +3379,7 @@ trexio_read_$group_num$_32 (trexio_t* const file, $group_num_dtype_single$* cons
   $group_num_dtype_double$ num_64 = 0;
   trexio_exit_code rc = TREXIO_GROUP_READ_ERROR;
 
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -3332,6 +3404,7 @@ trexio_read_$group_num$_32 (trexio_t* const file, $group_num_dtype_single$* cons
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   if (rc != TREXIO_SUCCESS) return rc;
 
@@ -3361,19 +3434,26 @@ trexio_write_$group_num$_32 (trexio_t* const file, const $group_num_dtype_single
     num_write -= ($group_num_dtype_single$) 1;
   }
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_write_$group_num$(file, ($group_num_dtype_double$) num_write);
+    rc = trexio_text_write_$group_num$(file, ($group_num_dtype_double$) num_write);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_write_$group_num$(file, ($group_num_dtype_double$) num_write);
+    rc = trexio_memory_write_$group_num$(file, ($group_num_dtype_double$) num_write);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_write_$group_num$(file, ($group_num_dtype_double$) num_write);
+    rc = trexio_hdf5_write_$group_num$(file, ($group_num_dtype_double$) num_write);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -3381,8 +3461,9 @@ trexio_write_$group_num$_32 (trexio_t* const file, const $group_num_dtype_single
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -3413,19 +3494,26 @@ trexio_has_$group_num$ (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_$group_num$(file);
+    rc = trexio_text_has_$group_num$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_$group_num$(file);
+    rc = trexio_memory_has_$group_num$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_$group_num$(file);
+    rc = trexio_hdf5_has_$group_num$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -3433,8 +3521,9 @@ trexio_has_$group_num$ (trexio_t* const file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -3667,6 +3756,8 @@ trexio_read_$group_dset$_64 (trexio_t* const file, $group_dset_dtype_double$* co
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
   rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -3691,6 +3782,7 @@ trexio_read_$group_dset$_64 (trexio_t* const file, $group_dset_dtype_double$* co
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
   if (rc != TREXIO_SUCCESS) return rc;
 
   /* Handle index type */
@@ -3748,6 +3840,8 @@ trexio_write_$group_dset$_64 (trexio_t* const file, const $group_dset_dtype_doub
     }
 
     rc = TREXIO_FAILURE;
+
+    TREXIO_MUTEX_LOCK(&(file->thread_lock));
     switch (file->back_end) {
 
     case TREXIO_TEXT:
@@ -3780,10 +3874,13 @@ trexio_write_$group_dset$_64 (trexio_t* const file, const $group_dset_dtype_doub
       FREE($group_dset$_p);
 
     }
+    TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   } else {
 
     rc = TREXIO_FAILURE;
+
+    TREXIO_MUTEX_LOCK(&(file->thread_lock));
     switch (file->back_end) {
 
     case TREXIO_TEXT:
@@ -3808,6 +3905,7 @@ trexio_write_$group_dset$_64 (trexio_t* const file, const $group_dset_dtype_doub
         break;
       ,*/
     }
+    TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
   }
 
   return rc;
@@ -3850,6 +3948,7 @@ trexio_read_$group_dset$_32 (trexio_t* const file, $group_dset_dtype_single$* co
 
   rc = TREXIO_FAILURE;
 
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -3874,6 +3973,7 @@ trexio_read_$group_dset$_32 (trexio_t* const file, $group_dset_dtype_single$* co
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   if (rc != TREXIO_SUCCESS){
     FREE($group_dset$_64);
@@ -3939,6 +4039,8 @@ trexio_write_$group_dset$_32 (trexio_t* const file, const $group_dset_dtype_sing
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
   rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -3963,6 +4065,7 @@ trexio_write_$group_dset$_32 (trexio_t* const file, const $group_dset_dtype_sing
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   FREE($group_dset$_64);
 
@@ -4114,26 +4217,34 @@ trexio_has_$group_dset$ (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_$group_dset$(file);
+    rc = trexio_text_has_$group_dset$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_$group_dset$(file);
+    rc = trexio_memory_has_$group_dset$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_$group_dset$(file);
+    rc = trexio_hdf5_has_$group_dset$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
     return trexio_json_has_$group_dset$(file);
 ,*/
   }
-  return TREXIO_FAILURE;
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
+  return rc;
 }
      #+end_src
 
@@ -4549,6 +4660,7 @@ trexio_read_$group_dset$(trexio_t* const file,
   // introduce a new variable which will be modified with the number of integrals being read if EOF is encountered
   int64_t eof_read_size = 0L;
 
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -4576,6 +4688,7 @@ trexio_read_$group_dset$(trexio_t* const file,
     rc = TREXIO_FAILURE;  /* Impossible case */
     break;
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   if (rc != TREXIO_SUCCESS && rc != TREXIO_END) return rc;
 
@@ -4603,22 +4716,26 @@ trexio_read_$group_dset$_size(trexio_t* const file, int64_t* const size_max)
   if (size_max == NULL) return TREXIO_INVALID_ARG_2;
   if (trexio_has_$group_dset$(file) != TREXIO_SUCCESS) return TREXIO_DSET_MISSING;
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_read_$group_dset$_size(file, size_max);
+    rc = trexio_text_read_$group_dset$_size(file, size_max);
     break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_read_$group_dset$_size(file, size_max);
+    rc = trexio_memory_read_$group_dset$_size(file, size_max);
     break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_read_$group_dset$_size(file, size_max);
+    rc = trexio_hdf5_read_$group_dset$_size(file, size_max);
     break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -4626,8 +4743,12 @@ trexio_read_$group_dset$_size(trexio_t* const file, int64_t* const size_max)
     break;
 ,*/
   default:
-    return TREXIO_FAILURE;  /* Impossible case */
+    rc = TREXIO_FAILURE;  /* Impossible case */
+    break;
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
+
+  return rc;
 }
   #+end_src
 
@@ -4707,6 +4828,7 @@ trexio_write_$group_dset$(trexio_t* const file,
       index_sparse_p[i] = index_sparse[i] - 1;
     }
 
+    TREXIO_MUTEX_LOCK(&(file->thread_lock));
     switch (file->back_end) {
 
     case TREXIO_TEXT:
@@ -4737,12 +4859,14 @@ trexio_write_$group_dset$(trexio_t* const file,
       rc = TREXIO_FAILURE;  /* Impossible case */
       break;
     }
+    TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
     FREE(index_sparse_p);
 
   }
   else {
 
+    TREXIO_MUTEX_LOCK(&(file->thread_lock));
     switch (file->back_end) {
 
     case TREXIO_TEXT:
@@ -4773,6 +4897,7 @@ trexio_write_$group_dset$(trexio_t* const file,
       rc = TREXIO_FAILURE;  /* Impossible case */
       break;
     }
+    TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   }
 
@@ -4790,19 +4915,26 @@ trexio_has_$group_dset$ (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_$group_dset$(file);
+    rc = trexio_text_has_$group_dset$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_$group_dset$(file);
+    rc = trexio_memory_has_$group_dset$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_$group_dset$(file);
+    rc = trexio_hdf5_has_$group_dset$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -4810,8 +4942,9 @@ trexio_has_$group_dset$ (trexio_t* const file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -5175,27 +5308,36 @@ trexio_read_$group_dset$_low (trexio_t* const file, char* dset_out, const int32_
   uint64_t dims[$group_dset_rank$] = {$group_dset_dim_list$};
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
+
+  rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_read_$group_dset$(file, dset_out, rank, dims, (uint32_t) max_str_len);
+    rc = trexio_text_read_$group_dset$(file, dset_out, rank, dims, (uint32_t) max_str_len);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_read_$group_dset$(file, dset_out, rank, dims, (uint32_t) max_str_len);
+    rc = trexio_memory_read_$group_dset$(file, dset_out, rank, dims, (uint32_t) max_str_len);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_read_$group_dset$(file, dset_out, rank, dims, (uint32_t) max_str_len);
+    rc = trexio_hdf5_read_$group_dset$(file, dset_out, rank, dims, (uint32_t) max_str_len);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
     rc = trexio_json_read_$group_dset$(file, dset_out, rank, dims);
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
 
 trexio_exit_code
@@ -5225,13 +5367,21 @@ trexio_read_$group_dset$ (trexio_t* const file, char** dset_out, const int32_t m
     return rc;
   }
 
+  char* cursor = str_compiled;
+
   for (uint64_t i=0; i < (uint64_t) dset_dim; i++) {
 
-    char * pch;
-    pch = i == 0 ? strtok(str_compiled, TREXIO_DELIM) : strtok(NULL, TREXIO_DELIM) ;
+    char* pch = cursor;
     if (pch == NULL) {
       FREE(str_compiled);
       return TREXIO_FAILURE;
+    }
+    char* field_end = strchr(pch, TREXIO_DELIM[0]);
+    if (field_end != NULL) {
+      *field_end = '\0';
+      cursor = field_end + 1;
+    } else {
+      cursor = NULL;
     }
 
     strcpy(dset_out[i], "");
@@ -5275,16 +5425,23 @@ trexio_write_$group_dset$_low (trexio_t* const file, char* dset_in, const int32_
     return TREXIO_ALLOCATION_FAILED;
   }
 
-  /* parse the string using strtok */
+  /* the fields are picked in place with a cursor, see the strings of a string dataset */
+  char* cursor = dset_in;
+
   for(uint64_t i=0; i<dims[0]; i++) {
 
-    char* pch;
-    pch = i == 0 ? strtok(dset_in, TREXIO_DELIM) : strtok(NULL, TREXIO_DELIM) ;
-
+    char* pch = cursor;
     if (pch == NULL) {
       FREE(dset_str[0]);
       FREE(dset_str);
       return TREXIO_FAILURE;
+    }
+    char* field_end = strchr(pch, TREXIO_DELIM[0]);
+    if (field_end != NULL) {
+      *field_end = '\0';
+      cursor = field_end + 1;
+    } else {
+      cursor = NULL;
     }
 
     size_t pch_len = strlen(pch) + 1;
@@ -5296,11 +5453,14 @@ trexio_write_$group_dset$_low (trexio_t* const file, char* dset_in, const int32_
     }
 
     dset_str[i] = tmp_str;
-    strncpy(tmp_str, pch, pch_len);
+    /* pch_len counts the terminating NUL, so this copies the whole field exactly */
+    memcpy(tmp_str, pch, pch_len);
     tmp_str += pch_len + 1;
   }
 
   rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -5325,6 +5485,7 @@ trexio_write_$group_dset$_low (trexio_t* const file, char* dset_in, const int32_
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   FREE(dset_str[0]);
   FREE(dset_str);
@@ -5377,19 +5538,26 @@ trexio_has_$group_dset$ (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_$group_dset$(file);
+    rc = trexio_text_has_$group_dset$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_$group_dset$(file);
+    rc = trexio_memory_has_$group_dset$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_$group_dset$(file);
+    rc = trexio_hdf5_has_$group_dset$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -5397,8 +5565,9 @@ trexio_has_$group_dset$ (trexio_t* const file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -5664,6 +5833,7 @@ trexio_read_$group_dset$ (trexio_t* const file, const int64_t offset_file, int64
   // introduce a new variable which will be modified with the number of integrals being read if EOF is encountered
   int64_t eof_read_size = 0L;
 
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -5691,6 +5861,7 @@ trexio_read_$group_dset$ (trexio_t* const file, const int64_t offset_file, int64
     rc = TREXIO_FAILURE;
     break;  /* Impossible case */
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   if (rc != TREXIO_SUCCESS && rc != TREXIO_END) return rc;
 
@@ -5709,22 +5880,26 @@ trexio_read_$group_dset$_size(trexio_t* const file, int64_t* const size_max)
   if (size_max == NULL) return TREXIO_INVALID_ARG_2;
   if (trexio_has_$group_dset$(file) != TREXIO_SUCCESS) return TREXIO_DSET_MISSING;
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_read_$group_dset$_size(file, size_max);
+    rc = trexio_text_read_$group_dset$_size(file, size_max);
     break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_read_$group_dset$_size(file, size_max);
+    rc = trexio_memory_read_$group_dset$_size(file, size_max);
     break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_read_$group_dset$_size(file, size_max);
+    rc = trexio_hdf5_read_$group_dset$_size(file, size_max);
     break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -5732,8 +5907,12 @@ trexio_read_$group_dset$_size(trexio_t* const file, int64_t* const size_max)
     break;
 ,*/
   default:
-    return TREXIO_FAILURE;  /* Impossible case */
+    rc = TREXIO_FAILURE;  /* Impossible case */
+    break;
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
+
+  return rc;
 }
      #+end_src
 
@@ -5771,22 +5950,25 @@ trexio_write_$group_dset$ (trexio_t* const file, const int64_t offset_file, cons
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_write_$group_dset$(file, offset_file, rank, dims, dset);
+    rc = trexio_text_write_$group_dset$(file, offset_file, rank, dims, dset);
     break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_write_$group_dset$(file, offset_file, rank, dims, dset);
+    rc = trexio_memory_write_$group_dset$(file, offset_file, rank, dims, dset);
     break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_write_$group_dset$(file, offset_file, rank, dims, dset);
+    rc = trexio_hdf5_write_$group_dset$(file, offset_file, rank, dims, dset);
     break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
     break;
 #endif
 /*
@@ -5795,8 +5977,9 @@ trexio_write_$group_dset$ (trexio_t* const file, const int64_t offset_file, cons
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -5820,19 +6003,26 @@ trexio_has_$group_dset$ (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_$group_dset$(file);
+    rc = trexio_text_has_$group_dset$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_$group_dset$(file);
+    rc = trexio_memory_has_$group_dset$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_$group_dset$(file);
+    rc = trexio_hdf5_has_$group_dset$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -5840,8 +6030,9 @@ trexio_has_$group_dset$ (trexio_t* const file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -6110,19 +6301,26 @@ trexio_read_$group_str$ (trexio_t* const file, char* const str_out, const int32_
   if (max_str_len <= 0) return TREXIO_INVALID_ARG_3;
   if (trexio_has_$group_str$(file) != TREXIO_SUCCESS) return TREXIO_ATTR_MISSING;
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_read_$group_str$(file, str_out, (uint32_t) max_str_len);
+    rc = trexio_text_read_$group_str$(file, str_out, (uint32_t) max_str_len);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_read_$group_str$(file, str_out, (uint32_t) max_str_len);
+    rc = trexio_memory_read_$group_str$(file, str_out, (uint32_t) max_str_len);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_read_$group_str$(file, str_out, (uint32_t) max_str_len);
+    rc = trexio_hdf5_read_$group_str$(file, str_out, (uint32_t) max_str_len);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -6130,8 +6328,9 @@ trexio_read_$group_str$ (trexio_t* const file, char* const str_out, const int32_
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -6148,27 +6347,35 @@ trexio_write_$group_str$ (trexio_t* const file, const char* str, const int32_t m
   size_t len_write = strlen(str);
   if ((size_t) max_str_len < len_write) return TREXIO_INVALID_STR_LEN;
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_write_$group_str$(file, str);
+    rc = trexio_text_write_$group_str$(file, str);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_write_$group_str$(file, str);
+    rc = trexio_memory_write_$group_str$(file, str);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_write_$group_str$(file, str);
+    rc = trexio_hdf5_write_$group_str$(file, str);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
     return trexio_json_write_$group_str$(file, str);
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -6181,27 +6388,35 @@ trexio_has_$group_str$ (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_$group_str$(file);
+    rc = trexio_text_has_$group_str$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_$group_str$(file);
+    rc = trexio_memory_has_$group_str$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_$group_str$(file);
+    rc = trexio_hdf5_has_$group_str$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
     return trexio_json_has_$group_str$(file);
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -6387,19 +6602,26 @@ trexio_delete_$group$ (trexio_t* const file)
   if (file == NULL) return TREXIO_INVALID_ARG_1;
   if (file->mode != 'u') return TREXIO_SAFE_MODE;
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_delete_$group$(file);
+    rc = trexio_text_delete_$group$(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_delete_$group$(file);
+    rc = trexio_memory_delete_$group$(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_delete_$group$(file);
+    rc = trexio_hdf5_delete_$group$(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -6407,8 +6629,9 @@ trexio_delete_$group$ (trexio_t* const file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
@@ -6547,6 +6770,7 @@ trexio_read_determinant_list (trexio_t* const file, const int64_t offset_file, i
   // introduce a new variable which will be modified with the number of integrals being read if EOF is encountered
   int64_t eof_read_size = 0L;
 
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -6574,6 +6798,7 @@ trexio_read_determinant_list (trexio_t* const file, const int64_t offset_file, i
     rc = TREXIO_FAILURE;  /* Impossible case */
     break;
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   if (rc != TREXIO_SUCCESS && rc != TREXIO_END) return rc;
 
@@ -6689,6 +6914,7 @@ trexio_write_determinant_list (trexio_t* const file, const int64_t offset_file, 
      have the correct sizes (number of electrons), and MOs in the
      correct range */
 
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
@@ -6704,7 +6930,7 @@ trexio_write_determinant_list (trexio_t* const file, const int64_t offset_file, 
     rc = trexio_hdf5_write_determinant_list(file, offset_file, rank, dims, dset);
     break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
     break;
 #endif
 /*
@@ -6713,6 +6939,7 @@ trexio_write_determinant_list (trexio_t* const file, const int64_t offset_file, 
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
   if (rc != TREXIO_SUCCESS) return rc;
 
@@ -6766,19 +6993,26 @@ trexio_has_determinant_list (trexio_t* const file)
 
   assert(file->back_end < TREXIO_INVALID_BACK_END);
 
+  trexio_exit_code rc = TREXIO_FAILURE;
+
+  TREXIO_MUTEX_LOCK(&(file->thread_lock));
   switch (file->back_end) {
 
   case TREXIO_TEXT:
-    return trexio_text_has_determinant_list(file);
+    rc = trexio_text_has_determinant_list(file);
+    break;
 
   case TREXIO_MEMORY:
-    return trexio_memory_has_determinant_list(file);
+    rc = trexio_memory_has_determinant_list(file);
+    break;
 
   case TREXIO_HDF5:
 #ifdef HAVE_HDF5
-    return trexio_hdf5_has_determinant_list(file);
+    rc = trexio_hdf5_has_determinant_list(file);
+    break;
 #else
-    return TREXIO_BACK_END_MISSING;
+    rc = TREXIO_BACK_END_MISSING;
+    break;
 #endif
 /*
   case TREXIO_JSON:
@@ -6786,8 +7020,9 @@ trexio_has_determinant_list (trexio_t* const file)
     break;
 ,*/
   }
+  TREXIO_MUTEX_UNLOCK(&(file->thread_lock));
 
-  return TREXIO_FAILURE;
+  return rc;
 }
      #+end_src
 
