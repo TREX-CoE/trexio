@@ -288,7 +288,19 @@ extern "C" {
 typedef int32_t trexio_exit_code;
   #+end_src
 
+  The front end is assembled from several translation units, one per data
+  category, so that the compiler can work on them in parallel. C has no module
+  system, so each of those units starts with the same prologue: the header
+  comment, the =#ifdef HAVE_CONFIG_H= guard, the libc and system headers and
+  the TREXIO headers. That prologue is tangled on its own into
+  =trexio_front_prologue.h=, which every unit includes first.
+
   #+begin_src c :tangle prefix_front.c :noweb yes
+<<header>>
+#include "trexio_front_prologue.h"
+  #+end_src
+
+  #+begin_src c :tangle trexio_front_prologue.h :noweb yes
 <<header>>
 
 #ifdef HAVE_CONFIG_H

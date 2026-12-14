@@ -65,18 +65,53 @@ AM_CPPFLAGS = -I$(srcdir)/src -I$(srcdir)/include
 lib_LTLIBRARIES = src/libtrexio.la
 
 
+# The library is generated as one translation unit per data category instead of
+# four large files, so that the compiler can work on them in parallel. The names
+# below are the unit table of src/templates_<backend>/build.sh; every unit starts
+# on the prologue of its backend (src/trexio_front_prologue.h for the front end,
+# prefix_<backend>.c for the others), which is why that header is listed here.
 SOURCES = \
   src/trexio.c \
+  src/trexio_front_prologue.h \
   src/trexio_private.h \
   src/trexio_s.h \
+  src/trexio_front_attr.c \
+  src/trexio_front_determinant.c \
+  src/trexio_front_dset_data_read_32.c \
+  src/trexio_front_dset_data_read_64.c \
+  src/trexio_front_dset_data_write_32.c \
+  src/trexio_front_dset_data_write_64.c \
+  src/trexio_front_dset_sparse.c \
+  src/trexio_front_dset_str.c \
+  src/trexio_front_has.c \
   src/trexio_text.c \
   src/trexio_text.h \
+  src/trexio_text_attr.c \
+  src/trexio_text_dset_data_read.c \
+  src/trexio_text_dset_data_write.c \
+  src/trexio_text_dset_sparse.c \
+  src/trexio_text_dset_str.c \
+  src/trexio_text_group.c \
+  src/trexio_text_read_group.c \
   src/trexio_memory.c \
-  src/trexio_memory.h
+  src/trexio_memory.h \
+  src/trexio_memory_attr.c \
+  src/trexio_memory_dset_data_read.c \
+  src/trexio_memory_dset_data_write.c \
+  src/trexio_memory_dset_sparse.c \
+  src/trexio_memory_dset_str.c \
+  src/trexio_memory_group.c
 
 if HAVE_HDF5
 SOURCES += src/trexio_hdf5.c \
-           src/trexio_hdf5.h
+           src/trexio_hdf5.h \
+           src/trexio_hdf5_attr.c \
+           src/trexio_hdf5_determinant.c \
+           src/trexio_hdf5_dset_sparse.c \
+           src/trexio_hdf5_dset_str.c \
+           src/trexio_hdf5_group.c \
+           src/trexio_hdf5_read_dset_data.c \
+           src/trexio_hdf5_write_dset_data.c
 endif
 
 ORG_FILES = \
@@ -351,17 +386,9 @@ endif
 
 # The standalone build compiles the library itself, so it needs its own copy of
 # the C sources beside the SWIG wrapper. This staging step used to live in
-# tools/prepare_python.sh.
-PYTHON_STAGED_FILES = src/trexio.c \
-                      src/trexio_s.h \
-                      src/trexio_private.h \
-                      src/trexio_text.c \
-                      src/trexio_text.h \
-                      src/trexio_memory.c \
-                      src/trexio_memory.h
-if HAVE_HDF5
-PYTHON_STAGED_FILES += src/trexio_hdf5.c src/trexio_hdf5.h
-endif
+# tools/prepare_python.sh. The generated units are the same set the library is
+# built from, prologue headers included.
+PYTHON_STAGED_FILES = $(SOURCES)
 
 # The standalone build stages the same single-package layout the build systems
 # install, so that the relative imports in the generated API resolve there too.
