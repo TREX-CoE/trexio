@@ -3,7 +3,7 @@
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
-<!-- 2026-12-11 Fri 23:26 -->
+<!-- 2026-12-14 Mon 16:01 -->
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>TEXT back end</title>
@@ -226,23 +226,23 @@ org_html_manager.setup();  // activate after the parameters are set
 <h2>Table of Contents</h2>
 <div id="text-table-of-contents" role="doc-toc">
 <ul>
-<li><a href="#org8c35473">1. Template for group-related structures in text back end</a></li>
-<li><a href="#orgdde3eed">2. Template for general structure in text back end</a></li>
-<li><a href="#org1a09042">3. Initialize function (constant part)</a></li>
-<li><a href="#org5785e91">4. Deinitialize function (templated part)</a></li>
-<li><a href="#org027be07">5. Flush function (templated part)</a></li>
-<li><a href="#org19feb71">6. Template for text read a group</a></li>
-<li><a href="#org8fda82a">7. Template for text has a group</a></li>
-<li><a href="#orgfff59a6">8. Template for text flush a group</a></li>
-<li><a href="#org0fb0e69">9. Template for text free memory</a></li>
-<li><a href="#org347ac0c">10. Template for has/read/write a numerical attribute</a></li>
-<li><a href="#org9ee1810">11. Template for has/read/write a dataset of numerical data</a></li>
-<li><a href="#orgb7c36a6">12. Template for has/read/write a dataset of strings</a></li>
-<li><a href="#org9fcb10e">13. Template for has/read/write a string attribute</a></li>
-<li><a href="#orgbd34bc0">14. Template for has/read/write the dataset of sparse data</a></li>
-<li><a href="#org3ea1c47">15. Template for has/read/write a buffered vector</a></li>
-<li><a href="#org8adbfe9">16. Template for text delete a group (UNSAFE mode)</a></li>
-<li><a href="#org553ff28">17. Source code for the determinant part</a></li>
+<li><a href="#org0ac135b">1. Template for group-related structures in text back end</a></li>
+<li><a href="#orgb627ff0">2. Template for general structure in text back end</a></li>
+<li><a href="#org6a1e84b">3. Initialize function (constant part)</a></li>
+<li><a href="#orgab828a7">4. Deinitialize function (templated part)</a></li>
+<li><a href="#orgea1bea9">5. Flush function (templated part)</a></li>
+<li><a href="#org2674935">6. Template for text read a group</a></li>
+<li><a href="#org24a0119">7. Template for text has a group</a></li>
+<li><a href="#orgf195b37">8. Template for text flush a group</a></li>
+<li><a href="#org332416f">9. Template for text free memory</a></li>
+<li><a href="#orgfc103ba">10. Template for has/read/write a numerical attribute</a></li>
+<li><a href="#orgee9e99c">11. Template for has/read/write a dataset of numerical data</a></li>
+<li><a href="#org78b22f7">12. Template for has/read/write a dataset of strings</a></li>
+<li><a href="#org2ae4a50">13. Template for has/read/write a string attribute</a></li>
+<li><a href="#orgccbb34b">14. Template for has/read/write the dataset of sparse data</a></li>
+<li><a href="#org909fd8f">15. Template for has/read/write a buffered vector</a></li>
+<li><a href="#org1c98637">16. Template for text delete a group (UNSAFE mode)</a></li>
+<li><a href="#org70a4a4f">17. Source code for the determinant part</a></li>
 </ul>
 </div>
 </div>
@@ -289,8 +289,8 @@ determinant list are appended to their own files inside the write
 call, which is why their implementation below is decoupled from the
 write/read/flush machinery used for everything else.
 </p>
-<div id="outline-container-org8c35473" class="outline-2">
-<h2 id="org8c35473"><span class="section-number-2">1.</span> Template for group-related structures in text back end</h2>
+<div id="outline-container-org0ac135b" class="outline-2">
+<h2 id="org0ac135b"><span class="section-number-2">1.</span> Template for group-related structures in text back end</h2>
 <div class="outline-text-2" id="text-1">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #a020f0;">typedef</span> <span style="color: #a020f0;">struct</span> <span style="color: #228b22;">$group$_s</span> {
@@ -308,8 +308,8 @@ write/read/flush machinery used for everything else.
 </div>
 </div>
 </div>
-<div id="outline-container-orgdde3eed" class="outline-2">
-<h2 id="orgdde3eed"><span class="section-number-2">2.</span> Template for general structure in text back end</h2>
+<div id="outline-container-orgb627ff0" class="outline-2">
+<h2 id="orgb627ff0"><span class="section-number-2">2.</span> Template for general structure in text back end</h2>
 <div class="outline-text-2" id="text-2">
 <p>
 Polymorphism of the <code>trexio_t</code> type is handled by ensuring that the
@@ -328,8 +328,8 @@ corresponding types for all back ends can be safely casted to
 </div>
 </div>
 </div>
-<div id="outline-container-org1a09042" class="outline-2">
-<h2 id="org1a09042"><span class="section-number-2">3.</span> Initialize function (constant part)</h2>
+<div id="outline-container-org6a1e84b" class="outline-2">
+<h2 id="org6a1e84b"><span class="section-number-2">3.</span> Initialize function (constant part)</h2>
 <div class="outline-text-2" id="text-3">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">bool</span>
@@ -347,34 +347,93 @@ corresponding types for all back ends can be safely casted to
 </pre>
 </div>
 
+<p>
+A TREXIO text file is a directory that holds a regular file named
+<code>metadata.txt</code>, which is the file written for the metadata group when the
+file is created. Recognising one therefore needs two questions asked of
+the file system: whether the path exists and is a directory, and whether
+that directory holds the marker file. The helpers below answer them, and
+<code>trexio_text_inquire</code> combines them into the single verdict the rest of
+the library uses. A directory without <code>metadata.txt</code> is not a TREXIO
+file, so it is reported as <code>TREXIO_FILE_ERROR</code> &#x2013; the path exists, but it
+holds no TREXIO data &#x2013; while an absent path is <code>TREXIO_FAILURE</code>. The
+marker has to be a <b>regular file</b> and not merely something by that name:
+a directory called <code>metadata.txt</code> cannot be read as a metadata file, so
+it must not make the directory look like a TREXIO file.
+</p>
+
+<div class="org-src-container">
+<pre class="src src-c"><span style="color: #228b22;">bool</span>
+<span style="color: #0000ff;">trexio_text_dir_exists</span> (<span style="color: #a020f0;">const</span> <span style="color: #228b22;">char</span>* <span style="color: #a0522d;">file_name</span>)
+{
+  /* <span style="color: #b22222;">Check if the path with "file_name" exists and is a directory</span> */
+  <span style="color: #a020f0;">struct</span> <span style="color: #228b22;">stat</span> <span style="color: #a0522d;">st</span>;
+
+  <span style="color: #a020f0;">if</span> (stat(file_name, &amp;st) != 0) <span style="color: #a020f0;">return</span> <span style="color: #008b8b;">false</span>;
+
+<span style="color: #483d8b;">#if</span> <span style="color: #483d8b;">defined</span>(S_IFDIR)
+  <span style="color: #a020f0;">return</span> (st.st_mode &amp; S_IFDIR) != 0;
+<span style="color: #483d8b;">#elif</span> <span style="color: #483d8b;">defined</span>(S_ISDIR)
+  <span style="color: #a020f0;">return</span> S_ISDIR(st.st_mode) != 0;
+<span style="color: #483d8b;">#else</span>
+  printf(<span style="color: #8b2252;">"Some important macros are missing for directory handling.\n"</span>);
+  <span style="color: #a020f0;">return</span> <span style="color: #008b8b;">false</span>;
+<span style="color: #483d8b;">#endif</span>
+}
+</pre>
+</div>
+
+<div class="org-src-container">
+<pre class="src src-c"><span style="color: #228b22;">bool</span>
+<span style="color: #0000ff;">trexio_text_regular_file_exists</span> (<span style="color: #a020f0;">const</span> <span style="color: #228b22;">char</span>* <span style="color: #a0522d;">file_name</span>)
+{
+  /* <span style="color: #b22222;">Check if the path with "file_name" exists and is a regular file. stat
+     follows symbolic links, so a link to a regular file counts as one: the
+     marker is then readable, which is all this predicate is asked about.</span> */
+  <span style="color: #a020f0;">struct</span> <span style="color: #228b22;">stat</span> <span style="color: #a0522d;">st</span>;
+
+  <span style="color: #a020f0;">if</span> (stat(file_name, &amp;st) != 0) <span style="color: #a020f0;">return</span> <span style="color: #008b8b;">false</span>;
+
+<span style="color: #483d8b;">#if</span> <span style="color: #483d8b;">defined</span>(S_IFREG)
+  <span style="color: #a020f0;">return</span> (st.st_mode &amp; S_IFREG) != 0;
+<span style="color: #483d8b;">#elif</span> <span style="color: #483d8b;">defined</span>(S_ISREG)
+  <span style="color: #a020f0;">return</span> S_ISREG(st.st_mode) != 0;
+<span style="color: #483d8b;">#else</span>
+  printf(<span style="color: #8b2252;">"Some important macros are missing for file handling.\n"</span>);
+  <span style="color: #a020f0;">return</span> <span style="color: #008b8b;">false</span>;
+<span style="color: #483d8b;">#endif</span>
+}
+</pre>
+</div>
+
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
 <span style="color: #0000ff;">trexio_text_inquire</span> (<span style="color: #a020f0;">const</span> <span style="color: #228b22;">char</span>* <span style="color: #a0522d;">file_name</span>)
 {
-  /* <span style="color: #b22222;">Check if the file with "file_name" exists and that it is a directory</span> */
-  <span style="color: #a020f0;">struct</span> <span style="color: #228b22;">stat</span> <span style="color: #a0522d;">st</span>;
+  /* <span style="color: #b22222;">A TREXIO text file is a directory that holds a regular file metadata.txt</span> */
+  <span style="color: #a020f0;">if</span> (file_name == <span style="color: #008b8b;">NULL</span>) <span style="color: #a020f0;">return</span> TREXIO_INVALID_ARG_1;
 
-  <span style="color: #228b22;">int</span> <span style="color: #a0522d;">rc</span> = stat(file_name, &amp;st);
-
-  <span style="color: #228b22;">bool</span> <span style="color: #a0522d;">file_exists</span> = rc == 0;
-
-  <span style="color: #a020f0;">if</span> (file_exists) {
-
-    <span style="color: #228b22;">bool</span> <span style="color: #a0522d;">is_a_directory</span> = <span style="color: #008b8b;">false</span>;
-<span style="color: #483d8b;">#if</span> <span style="color: #483d8b;">defined</span>(S_IFDIR)
-    is_a_directory = st.st_mode &amp; S_IFDIR;
-<span style="color: #483d8b;">#elif</span> <span style="color: #483d8b;">defined</span>(S_ISDIR)
-    is_a_directory = S_ISDIR(st.st_mode);
-<span style="color: #483d8b;">#else</span>
-    printf(<span style="color: #8b2252;">"Some important macros are missing for directory handling.\n"</span>);
-    <span style="color: #a020f0;">return</span> TREXIO_FAILURE;
-<span style="color: #483d8b;">#endif</span>
-    <span style="color: #a020f0;">if</span> (!is_a_directory) <span style="color: #a020f0;">return</span> TREXIO_FILE_ERROR;
-
-    <span style="color: #a020f0;">return</span> TREXIO_SUCCESS;
-  } <span style="color: #a020f0;">else</span> {
-    <span style="color: #a020f0;">return</span> TREXIO_FAILURE;
+  <span style="color: #a020f0;">if</span> (!trexio_text_dir_exists(file_name)) {
+    /* <span style="color: #b22222;">The path exists but it is not a directory -&gt; not a TREXIO file;
+       it does not exist at all -&gt; nothing to inquire about</span> */
+    <span style="color: #a020f0;">return</span> trexio_text_file_exists(file_name) ? TREXIO_FILE_ERROR : TREXIO_FAILURE;
   }
+
+  /* <span style="color: #b22222;">Look for the metadata file inside that directory</span> */
+  <span style="color: #228b22;">char</span> <span style="color: #a0522d;">metadata_file_name</span>[TREXIO_MAX_FILENAME_LENGTH];
+
+  <span style="color: #228b22;">int</span> <span style="color: #a0522d;">rc_len</span> = snprintf(metadata_file_name, <span style="color: #a020f0;">sizeof</span>(metadata_file_name),
+                        <span style="color: #8b2252;">"%s/%s"</span>, file_name, <span style="color: #8b2252;">"metadata.txt"</span>);
+  /* <span style="color: #b22222;">The directory name is too long to hold the path of its metadata file</span> */
+  <span style="color: #a020f0;">if</span> (rc_len &lt; 0 || rc_len &gt;= (<span style="color: #228b22;">int</span>) <span style="color: #a020f0;">sizeof</span>(metadata_file_name)) {
+    <span style="color: #a020f0;">return</span> TREXIO_FILE_ERROR;
+  }
+
+  /* <span style="color: #b22222;">The marker has to be a regular file: a directory by that name cannot be
+     read as a metadata file, so it must not make this look like a TREXIO
+     file</span> */
+  <span style="color: #a020f0;">return</span> trexio_text_regular_file_exists(metadata_file_name) ? TREXIO_SUCCESS
+                                                            : TREXIO_FILE_ERROR;
 }
 </pre>
 </div>
@@ -409,6 +468,19 @@ In that case, we define an alternate one, which is not as safe as the original o
 </pre>
 </div>
 
+<p>
+Before the lock file is created, <code>trexio_text_init</code> decides whether the
+directory it was given already exists, and whether it is a TREXIO file.
+A path that exists but is not a directory is a <code>TREXIO_FILE_ERROR</code>, and so
+is an explicit read request on a directory that holds no regular file
+named <code>metadata.txt</code>; that second check happens before the lock file is
+written, so a refused open leaves nothing behind. A write or update
+request keeps adopting an existing directory &#x2013; the directory is filled in
+as the caller writes into it, and <code>metadata.txt</code> appears when the file is
+closed &#x2013; while an absent path is created in those modes and is a
+<code>TREXIO_READONLY</code> in read mode.
+</p>
+
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
 <span style="color: #0000ff;">trexio_text_init</span> (<span style="color: #228b22;">trexio_t</span>* <span style="color: #a020f0;">const</span> <span style="color: #a0522d;">file</span>)
@@ -421,18 +493,24 @@ In that case, we define an alternate one, which is not as safe as the original o
   /* <span style="color: #b22222;">Put all pointers to NULL but leave parent untouched</span> */
   memset(&amp;(f-&gt;parent)+1,0,<span style="color: #a020f0;">sizeof</span>(trexio_text_t)-<span style="color: #a020f0;">sizeof</span>(trexio_t));
 
-  /* <span style="color: #b22222;">Check if directory exists</span> */
-  <span style="color: #228b22;">trexio_exit_code</span> <span style="color: #a0522d;">rc</span>;
-  rc = trexio_text_inquire(file-&gt;file_name);
-  /* <span style="color: #b22222;">TREXIO file exists but is not  a directory</span> */
-  <span style="color: #a020f0;">if</span> (rc == TREXIO_FILE_ERROR) <span style="color: #a020f0;">return</span> rc;
-  /* <span style="color: #b22222;">If directory does not exist - create it in write mode</span> */
-  <span style="color: #a020f0;">if</span> (rc == TREXIO_FAILURE) {
+  /* <span style="color: #b22222;">Check if the directory exists</span> */
+  <span style="color: #a020f0;">if</span> (!trexio_text_dir_exists(file-&gt;file_name)) {
 
+    /* <span style="color: #b22222;">The path exists but is not a directory: it cannot be a TREXIO file</span> */
+    <span style="color: #a020f0;">if</span> (trexio_text_file_exists(file-&gt;file_name)) <span style="color: #a020f0;">return</span> TREXIO_FILE_ERROR;
+
+    /* <span style="color: #b22222;">If the directory does not exist - create it in write mode</span> */
     <span style="color: #a020f0;">if</span> (file-&gt;mode == <span style="color: #8b2252;">'r'</span>) <span style="color: #a020f0;">return</span> TREXIO_READONLY;
 
     <span style="color: #228b22;">int</span> <span style="color: #a0522d;">rc_dir</span> = TREXIO_MKDIR(file-&gt;file_name, 0777);
     <span style="color: #a020f0;">if</span> (rc_dir != 0) <span style="color: #a020f0;">return</span> TREXIO_ERRNO;
+
+  } <span style="color: #a020f0;">else</span> <span style="color: #a020f0;">if</span> (file-&gt;mode == <span style="color: #8b2252;">'r'</span>) {
+
+    /* <span style="color: #b22222;">Reading an existing directory requires a TREXIO file inside it.
+       Checked before the lock file is created, so that a refused open
+       does not leave a lock file behind.</span> */
+    <span style="color: #a020f0;">if</span> (trexio_text_inquire(file-&gt;file_name) != TREXIO_SUCCESS) <span style="color: #a020f0;">return</span> TREXIO_FILE_ERROR;
 
   }
 
@@ -542,8 +620,8 @@ In that case, we define an alternate one, which is not as safe as the original o
 </div>
 </div>
 </div>
-<div id="outline-container-org5785e91" class="outline-2">
-<h2 id="org5785e91"><span class="section-number-2">4.</span> Deinitialize function (templated part)</h2>
+<div id="outline-container-orgab828a7" class="outline-2">
+<h2 id="orgab828a7"><span class="section-number-2">4.</span> Deinitialize function (templated part)</h2>
 <div class="outline-text-2" id="text-4">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
@@ -564,8 +642,8 @@ In that case, we define an alternate one, which is not as safe as the original o
 </div>
 </div>
 </div>
-<div id="outline-container-org027be07" class="outline-2">
-<h2 id="org027be07"><span class="section-number-2">5.</span> Flush function (templated part)</h2>
+<div id="outline-container-orgea1bea9" class="outline-2">
+<h2 id="orgea1bea9"><span class="section-number-2">5.</span> Flush function (templated part)</h2>
 <div class="outline-text-2" id="text-5">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
@@ -586,8 +664,8 @@ In that case, we define an alternate one, which is not as safe as the original o
 </div>
 </div>
 </div>
-<div id="outline-container-org19feb71" class="outline-2">
-<h2 id="org19feb71"><span class="section-number-2">6.</span> Template for text read a group</h2>
+<div id="outline-container-org2674935" class="outline-2">
+<h2 id="org2674935"><span class="section-number-2">6.</span> Template for text read a group</h2>
 <div class="outline-text-2" id="text-6">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">$group$_t</span>*
@@ -835,8 +913,8 @@ In that case, we define an alternate one, which is not as safe as the original o
 </div>
 </div>
 </div>
-<div id="outline-container-org8fda82a" class="outline-2">
-<h2 id="org8fda82a"><span class="section-number-2">7.</span> Template for text has a group</h2>
+<div id="outline-container-org24a0119" class="outline-2">
+<h2 id="org24a0119"><span class="section-number-2">7.</span> Template for text has a group</h2>
 <div class="outline-text-2" id="text-7">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
@@ -876,8 +954,8 @@ In that case, we define an alternate one, which is not as safe as the original o
 </div>
 </div>
 </div>
-<div id="outline-container-orgfff59a6" class="outline-2">
-<h2 id="orgfff59a6"><span class="section-number-2">8.</span> Template for text flush a group</h2>
+<div id="outline-container-orgf195b37" class="outline-2">
+<h2 id="orgf195b37"><span class="section-number-2">8.</span> Template for text flush a group</h2>
 <div class="outline-text-2" id="text-8">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
@@ -940,8 +1018,8 @@ In that case, we define an alternate one, which is not as safe as the original o
 </div>
 </div>
 </div>
-<div id="outline-container-org0fb0e69" class="outline-2">
-<h2 id="org0fb0e69"><span class="section-number-2">9.</span> Template for text free memory</h2>
+<div id="outline-container-org332416f" class="outline-2">
+<h2 id="org332416f"><span class="section-number-2">9.</span> Template for text free memory</h2>
 <div class="outline-text-2" id="text-9">
 <p>
 Memory is allocated when reading. The following function frees memory.
@@ -1009,8 +1087,8 @@ This function is called upon the non-successful exit from the <code>trexio_text_
 </div>
 </div>
 </div>
-<div id="outline-container-org347ac0c" class="outline-2">
-<h2 id="org347ac0c"><span class="section-number-2">10.</span> Template for has/read/write a numerical attribute</h2>
+<div id="outline-container-orgfc103ba" class="outline-2">
+<h2 id="orgfc103ba"><span class="section-number-2">10.</span> Template for has/read/write a numerical attribute</h2>
 <div class="outline-text-2" id="text-10">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
@@ -1072,8 +1150,8 @@ This function is called upon the non-successful exit from the <code>trexio_text_
 </div>
 </div>
 </div>
-<div id="outline-container-org9ee1810" class="outline-2">
-<h2 id="org9ee1810"><span class="section-number-2">11.</span> Template for has/read/write a dataset of numerical data</h2>
+<div id="outline-container-orgee9e99c" class="outline-2">
+<h2 id="orgee9e99c"><span class="section-number-2">11.</span> Template for has/read/write a dataset of numerical data</h2>
 <div class="outline-text-2" id="text-11">
 <p>
 The <code>group_dset</code> array is assumed allocated with the appropriate size.
@@ -1173,8 +1251,8 @@ The <code>group_dset</code> array is assumed allocated with the appropriate size
 </div>
 </div>
 </div>
-<div id="outline-container-orgb7c36a6" class="outline-2">
-<h2 id="orgb7c36a6"><span class="section-number-2">12.</span> Template for has/read/write a dataset of strings</h2>
+<div id="outline-container-org78b22f7" class="outline-2">
+<h2 id="org78b22f7"><span class="section-number-2">12.</span> Template for has/read/write a dataset of strings</h2>
 <div class="outline-text-2" id="text-12">
 <p>
 The <code>group_dset</code> array is assumed allocated with the appropriate size.
@@ -1284,8 +1362,8 @@ The <code>group_dset</code> array is assumed allocated with the appropriate size
 </div>
 </div>
 </div>
-<div id="outline-container-org9fcb10e" class="outline-2">
-<h2 id="org9fcb10e"><span class="section-number-2">13.</span> Template for has/read/write a string attribute</h2>
+<div id="outline-container-org2ae4a50" class="outline-2">
+<h2 id="org2ae4a50"><span class="section-number-2">13.</span> Template for has/read/write a string attribute</h2>
 <div class="outline-text-2" id="text-13">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
@@ -1361,8 +1439,8 @@ The <code>group_dset</code> array is assumed allocated with the appropriate size
 </div>
 </div>
 </div>
-<div id="outline-container-orgbd34bc0" class="outline-2">
-<h2 id="orgbd34bc0"><span class="section-number-2">14.</span> Template for has/read/write the dataset of sparse data</h2>
+<div id="outline-container-orgccbb34b" class="outline-2">
+<h2 id="orgccbb34b"><span class="section-number-2">14.</span> Template for has/read/write the dataset of sparse data</h2>
 <div class="outline-text-2" id="text-14">
 <p>
 Each sparse array is stored in a separate <code>.txt</code> file due to the fact that sparse I/O has to be decoupled
@@ -1661,8 +1739,8 @@ User provides indices and values of the sparse array as two separate variables.
 </div>
 </div>
 </div>
-<div id="outline-container-org3ea1c47" class="outline-2">
-<h2 id="org3ea1c47"><span class="section-number-2">15.</span> Template for has/read/write a buffered vector</h2>
+<div id="outline-container-org909fd8f" class="outline-2">
+<h2 id="org909fd8f"><span class="section-number-2">15.</span> Template for has/read/write a buffered vector</h2>
 <div class="outline-text-2" id="text-15">
 <p>
 Each array is stored in a separate <code>.txt</code> file due to the fact that buffered I/O has to be decoupled
@@ -1903,8 +1981,8 @@ Size specifies the number of vector elements to be written.
 </div>
 </div>
 </div>
-<div id="outline-container-org8adbfe9" class="outline-2">
-<h2 id="org8adbfe9"><span class="section-number-2">16.</span> Template for text delete a group (UNSAFE mode)</h2>
+<div id="outline-container-org1c98637" class="outline-2">
+<h2 id="org1c98637"><span class="section-number-2">16.</span> Template for text delete a group (UNSAFE mode)</h2>
 <div class="outline-text-2" id="text-16">
 <div class="org-src-container">
 <pre class="src src-c"><span style="color: #228b22;">trexio_exit_code</span>
@@ -1931,8 +2009,8 @@ Size specifies the number of vector elements to be written.
 </div>
 </div>
 </div>
-<div id="outline-container-org553ff28" class="outline-2">
-<h2 id="org553ff28"><span class="section-number-2">17.</span> Source code for the determinant part</h2>
+<div id="outline-container-org70a4a4f" class="outline-2">
+<h2 id="org70a4a4f"><span class="section-number-2">17.</span> Source code for the determinant part</h2>
 <div class="outline-text-2" id="text-17">
 <p>
 Each array is stored in a separate <code>.txt</code> file due to the fact that determinant I/O has to be decoupled
@@ -2135,7 +2213,7 @@ Size specifies the number of data items, e.g. determinants.
 </div>
 <div id="postamble" class="status">
 <p class="author">Author: TREX-CoE</p>
-<p class="date">Created: 2026-12-11 Fri 23:26</p>
+<p class="date">Created: 2026-12-14 Mon 16:01</p>
 <p class="validation"><a href="https://validator.w3.org/check?uri=referer">Validate</a></p>
 </div>
 </body>
