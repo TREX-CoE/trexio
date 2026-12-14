@@ -163,6 +163,7 @@ trexio_exit_code trexio_text_unlock(trexio_t* const file);
 trexio_exit_code trexio_text_flush(trexio_t* const file);
 bool trexio_text_file_exists(const char* file_name);
 bool trexio_text_dir_exists(const char* file_name);
+bool trexio_text_regular_file_exists(const char* file_name);
     #+end_src
 
     #+begin_src c :tangle basic_text.c
@@ -180,15 +181,18 @@ trexio_text_file_exists (const char* file_name)
 }
     #+end_src
 
-  A TREXIO text file is a directory that holds a =metadata.txt= file, which
-  is the file written for the metadata group when the file is created.
-  Recognising one therefore needs two questions asked of the file system:
-  whether the path exists and is a directory, and whether that directory
-  holds the marker file. The two functions below answer them separately, and
-  ~trexio_text_inquire~ combines them into the single verdict the rest of the
-  library uses. A directory without =metadata.txt= is not a TREXIO file, so it
-  is reported as ~TREXIO_FILE_ERROR~ -- the path exists, but it holds no
-  TREXIO data -- while an absent path is ~TREXIO_FAILURE~.
+  A TREXIO text file is a directory that holds a regular file named
+  =metadata.txt=, which is the file written for the metadata group when the
+  file is created. Recognising one therefore needs two questions asked of
+  the file system: whether the path exists and is a directory, and whether
+  that directory holds the marker file. The helpers below answer them, and
+  ~trexio_text_inquire~ combines them into the single verdict the rest of
+  the library uses. A directory without =metadata.txt= is not a TREXIO
+  file, so it is reported as ~TREXIO_FILE_ERROR~ -- the path exists, but it
+  holds no TREXIO data -- while an absent path is ~TREXIO_FAILURE~. The
+  marker has to be a *regular file* and not merely something by that name:
+  a directory called =metadata.txt= cannot be read as a metadata file, so
+  it must not make the directory look like a TREXIO file.
 
     #+begin_src c :tangle basic_text.c
 bool
@@ -211,10 +215,32 @@ trexio_text_dir_exists (const char* file_name)
     #+end_src
 
     #+begin_src c :tangle basic_text.c
+bool
+trexio_text_regular_file_exists (const char* file_name)
+{
+  /* Check if the path with "file_name" exists and is a regular file. stat
+     follows symbolic links, so a link to a regular file counts as one: the
+     marker is then readable, which is all this predicate is asked about. */
+  struct stat st;
+
+  if (stat(file_name, &st) != 0) return false;
+
+#if defined(S_IFREG)
+  return (st.st_mode & S_IFREG) != 0;
+#elif defined(S_ISREG)
+  return S_ISREG(st.st_mode) != 0;
+#else
+  printf("Some important macros are missing for file handling.\n");
+  return false;
+#endif
+}
+    #+end_src
+
+    #+begin_src c :tangle basic_text.c
 trexio_exit_code
 trexio_text_inquire (const char* file_name)
 {
-  /* A TREXIO text file is a directory that holds metadata.txt */
+  /* A TREXIO text file is a directory that holds a regular file metadata.txt */
   if (file_name == NULL) return TREXIO_INVALID_ARG_1;
 
   if (!trexio_text_dir_exists(file_name)) {
@@ -233,7 +259,11 @@ trexio_text_inquire (const char* file_name)
     return TREXIO_FILE_ERROR;
   }
 
-  return trexio_text_file_exists(metadata_file_name) ? TREXIO_SUCCESS : TREXIO_FILE_ERROR;
+  /* The marker has to be a regular file: a directory by that name cannot be
+     read as a metadata file, so it must not make this look like a TREXIO
+     file */
+  return trexio_text_regular_file_exists(metadata_file_name) ? TREXIO_SUCCESS
+                                                            : TREXIO_FILE_ERROR;
 }
     #+end_src
 
@@ -267,12 +297,13 @@ char* mkdtemp(char* template) {
   Before the lock file is created, ~trexio_text_init~ decides whether the
   directory it was given already exists, and whether it is a TREXIO file.
   A path that exists but is not a directory is a ~TREXIO_FILE_ERROR~, and so
-  is an explicit read request on a directory that holds no =metadata.txt=;
-  that second check happens before the lock file is written, so a refused
-  open leaves nothing behind. A write or update request keeps adopting an
-  existing directory -- the directory is filled in as the caller writes into
-  it, and =metadata.txt= appears when the file is closed -- while an absent
-  path is created in those modes and is a ~TREXIO_READONLY~ in read mode.
+  is an explicit read request on a directory that holds no regular file
+  named =metadata.txt=; that second check happens before the lock file is
+  written, so a refused open leaves nothing behind. A write or update
+  request keeps adopting an existing directory -- the directory is filled in
+  as the caller writes into it, and =metadata.txt= appears when the file is
+  closed -- while an absent path is created in those modes and is a
+  ~TREXIO_READONLY~ in read mode.
 
     #+begin_src c :tangle basic_text.c
 trexio_exit_code

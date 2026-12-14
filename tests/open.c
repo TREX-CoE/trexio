@@ -221,6 +221,22 @@ static int test_open_auto_plain_directory () {
   assert (rc == TREXIO_FILE_ERROR);
   assert (!test_path_exists(lock_path));
 
+  // the marker must be a REGULAR file: a directory that happens to be called
+  // metadata.txt is not one, so it does not turn plain_dir into a TREXIO file
+  ret = TEST_MKDIR(metadata_path);
+  assert (ret == 0);
+
+  rc = trexio_inquire(plain_dir);
+  assert (rc == TREXIO_FILE_ERROR);
+
+  file = trexio_open(plain_dir, 'w', TREXIO_AUTO, &rc);
+  assert (file == NULL);
+  assert (rc == TREXIO_FILE_ERROR);
+
+  // it is an empty directory, so the recursive removal is enough
+  rc = trexio_remove_directory_recursive(metadata_path);
+  assert (rc == TREXIO_SUCCESS);
+
   // explicit TEXT + 'w' still adopts an existing directory (unchanged by design)
   file = trexio_open(plain_dir, 'w', TREXIO_TEXT, &rc);
   assert (file != NULL);

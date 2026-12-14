@@ -1404,15 +1404,15 @@ class File:
      configured without HDF5;
    - ~TREXIO_FILE_ERROR~ -- the path exists but is not a TREXIO file. With
      ~TREXIO_AUTO~ that means a path that is neither an HDF5 file nor a
-     directory holding ~metadata.txt~, the file the TEXT back end writes for
-     the ~metadata~ group when the file is created. With an explicit
-     ~TREXIO_TEXT~ that means a plain file, in any open mode, or a directory
-     that holds no ~metadata.txt~ opened for reading. Nothing is created or
-     modified when this is reported: no ~.lock~ and no ~metadata.txt~ are
-     written. An explicit ~TREXIO_TEXT~ request in ~'w'~ or ~'u'~ mode still
-     adopts an existing directory that holds no ~metadata.txt~, which is the
-     documented workflow where the user creates the directory before opening
-     it;
+     directory holding a regular file named ~metadata.txt~, the file the TEXT
+     back end writes for the ~metadata~ group when the file is created. With
+     an explicit ~TREXIO_TEXT~ that means a plain file, in any open mode, or a
+     directory that holds no regular file named ~metadata.txt~ opened for
+     reading. Nothing is created or modified when this is reported: no ~.lock~
+     and no ~metadata.txt~ are written. An explicit ~TREXIO_TEXT~ request in
+     ~'w'~ or ~'u'~ mode still adopts an existing directory that holds no
+     regular file named ~metadata.txt~, which is the documented workflow where
+     the user creates the directory before opening it;
    - ~TREXIO_OPEN_ERROR~ -- the back end could not open the file, for instance
      because it does not exist in ~'r'~ mode or is not writable;
    - ~TREXIO_LOCK_ERROR~ -- the TEXT back end could not take the lock on the
@@ -1466,12 +1466,12 @@ class File:
   names come from =trex.json=, which is generated from =trex.org=, and
   are hard-coded into the library by generator.py -- which is why the
   user should tend to avoid renaming the ~.txt~ data files. This
-  directory is recognised as a TREXIO file by the ~metadata.txt~ it
-  holds, written for the ~metadata~ group when the file is created, so a
-  directory without it is not a TREXIO file: ~TREXIO_AUTO~ and
-  ~trexio_inquire~ refuse it with ~TREXIO_FILE_ERROR~, while an explicit
-  ~TREXIO_TEXT~ request in ~'w'~ or ~'u'~ mode still adopts it. The full
-  contents of the directory are described in the *TEXT back end*
+  directory is recognised as a TREXIO file by the regular file named
+  ~metadata.txt~ it holds, written for the ~metadata~ group when the file
+  is created, so a directory without it is not a TREXIO file: ~TREXIO_AUTO~
+  and ~trexio_inquire~ refuse it with ~TREXIO_FILE_ERROR~, while an
+  explicit ~TREXIO_TEXT~ request in ~'w'~ or ~'u'~ mode still adopts it.
+  The full contents of the directory are described in the *TEXT back end*
   documentation.
 
 *** C
@@ -2181,9 +2181,9 @@ def flush(trexio_file):
     It returns:
 
     - ~TREXIO_SUCCESS~ if ~file_name~ is a TREXIO file, that is an HDF5 file
-      or a directory that holds ~metadata.txt~
+      or a directory that holds a regular file named ~metadata.txt~
     - ~TREXIO_FILE_ERROR~ if ~file_name~ exists but is not a TREXIO file, in
-      particular a directory that holds no ~metadata.txt~
+      particular a directory that holds no regular file named ~metadata.txt~
     - ~TREXIO_FAILURE~ if ~file_name~ does not exist
 
 Also, there is an implicit way to have the aforementioned functionality.
@@ -2569,16 +2569,47 @@ trexio_copy_directory_recursive(const char* source, const char* dest)
 }
    #+end_src
 
+   One further question the copy has to ask is whether a directory entry
+   is there at all, rather than what it points to. ~lstat~ on POSIX and
+   ~GetFileAttributesA~ on Windows answer it without following symbolic
+   links -- handed a link, both describe the link itself -- which is what
+   ~trexio_cp~ needs of a destination, because a dangling symbolic link is
+   a directory entry that exists even though nothing is reachable through
+   it. The helper is deliberately not part of the public API: it is a
+   =static= function, private to this translation unit.
+
+   #+begin_src c :tangle prefix_front.c
+
+/* Is there a directory entry at that path, whatever it is? Unlike
+   trexio_inquire this does not follow symbolic links: a dangling link is a
+   directory entry that exists, and a copy must not write through it. */
+static bool
+trexio_path_exists (const char* path)
+{
+  if (path == NULL || path[0] == '\0') return false;
+
+#if defined(_WIN32)
+  return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+#else
+  struct stat st;
+  return lstat(path, &st) == 0;
+#endif
+}
+   #+end_src
+
 ** File copy
 
    ~trexio_cp~ copies a TREXIO file. The destination must not exist at
-   all: a TREXIO file, a plain file or a plain directory already sitting
-   there is reported as ~TREXIO_FILE_ERROR~. Refusing only an existing
-   TREXIO file would not be enough, because the copy primitives below
-   overwrite silently when they are handed a destination that is already
-   there (a plain file is truncated and rewritten, an existing directory
-   is reused and the files inside it are replaced), so this check is the
-   only thing that protects the destination.
+   all: anything already sitting there -- a TREXIO file, a plain file, a
+   plain directory, or a symbolic link, dangling or not -- is reported as
+   ~TREXIO_FILE_ERROR~. Refusing only an existing TREXIO file would not be
+   enough, because the copy primitives below overwrite silently when they
+   are handed a destination that is already there (a plain file is
+   truncated and rewritten, an existing directory is reused and the files
+   inside it are replaced), and a symbolic link is followed, so the copy
+   would be written through it -- into whatever it points at, or, for a
+   dangling link, into a target the copy creates. This check is therefore
+   the only thing that protects the destination.
 
    The copy is made by the portable file and directory operations
    described below, not by invoking =cp=, so it needs no shell and no
@@ -2640,15 +2671,13 @@ trexio_cp(const char* source, const char* dest)
 #endif
   assert (back_end_local != TREXIO_AUTO);
 
-  /* The destination must not exist at all: trexio_inquire returns
-     TREXIO_FAILURE exactly when nothing is there, TREXIO_SUCCESS for a TREXIO
-     file and TREXIO_FILE_ERROR for anything else that exists. Refusing only an
-     existing TREXIO file would let the copy primitives below overwrite a plain
-     file or merge into a plain directory, which they do silently. */
-  if (trexio_inquire(dest) != TREXIO_FAILURE) {
-    /* Anything already exists at the destination */
-    return TREXIO_FILE_ERROR;
-  }
+  /* The destination must not exist at all, whatever it is: a TREXIO file, a
+     plain file, a plain directory, or a symbolic link. trexio_inquire cannot
+     answer this, because it follows links: a dangling link would read as
+     TREXIO_FAILURE, and trexio_copy_file would then fopen(dest,"wb") /
+     CopyFileA(...,FALSE) through the link and create its target.
+     trexio_path_exists looks at the directory entry itself. */
+  if (trexio_path_exists(dest)) return TREXIO_FILE_ERROR;
 
   /* Pure C implementation for copying files and directories */
   if (back_end_local == TREXIO_TEXT) {
