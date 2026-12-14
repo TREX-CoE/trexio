@@ -239,6 +239,9 @@ EXTRA_DIST += $(trexio_scm)
 
 HTML_TANGLED = docs/index.html            \
                docs/examples.html         \
+               docs/examples_c.html       \
+               docs/examples_fortran.html \
+               docs/examples_python.html  \
                docs/trex.html             \
                docs/README.html           \
                docs/templator_front.html  \

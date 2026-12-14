@@ -1,0 +1,60 @@
+#+TITLE: Examples in C
+#+STARTUP: latexpreview
+#+SETUPFILE: ./theme.setup
+
+  TREXIO is a C library, so the C interface is the reference one: the
+  Fortran and Python bindings are thin layers on top of it. This page
+  shows how to write a TREXIO file. The same examples in the other
+  languages are listed in [[./examples.html][Examples]].
+
+* Writing nuclear coordinates
+
+  This example demonstrates how to write the nuclear coordinates of a
+  water molecule to a file using TREXIO. It covers the basic steps
+  involved in opening a file, writing data, and closing it, as well as
+  the necessary TREXIO functions to perform these actions.
+
+   #+begin_src c
+#include <stdio.h>
+#include <trexio.h>
+
+int main() {
+  int num = 3;  // Number of atoms
+  double coord[][3] = {
+    // xyz coordinates in atomic units
+    0.  ,  0.        , -0.24962655,
+    0.  ,  2.70519714,  1.85136466,
+    0.  , -2.70519714,  1.85136466 };
+
+  trexio_exit_code rc;
+
+  // Open the TREXIO file
+  trexio_t* f = trexio_open("water.trexio", 'w', TREXIO_HDF5, &rc);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+
+  // Write the number of nuclei
+  rc = trexio_write_nucleus_num (f, num);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+
+  // Write the nuclear coordinates
+  rc = trexio_write_nucleus_coord (f, &coord[0][0]);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+
+  // Close the TREXIO file
+  rc = trexio_close(f);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+  return 0;
+}
+   #+end_src
