@@ -580,6 +580,14 @@ program print_energy
 end program
     #+end_src
 
+  Save these blocks as =print_energy.f90= and compile it. The energy loop
+  calls the BLAS ~ddot~ function, so a BLAS library has to be linked as
+  well, and the reading loop is parallelised with OpenMP:
+
+  #+begin_src bash :tangle no
+gfortran -I$TREXIO_PREFIX/include -L$TREXIO_PREFIX/lib trexio_module.F90 print_energy.f90 -ltrexio -lblas -fopenmp
+  #+end_src
+
 * Reading determinants
   :PROPERTIES:
   :header-args:    :tangle  print_dets.f90
