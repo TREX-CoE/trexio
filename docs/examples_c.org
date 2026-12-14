@@ -3,9 +3,10 @@
 #+SETUPFILE: ./theme.setup
 
   TREXIO is a C library, so the C interface is the reference one: the
-  Fortran and Python bindings are thin layers on top of it. This page
-  shows how to write a TREXIO file. The same examples in the other
-  languages are listed in [[./examples.html][Examples]].
+  Fortran and Python bindings are thin layers on top of it. The examples
+  on this page write a TREXIO file, read it back, and compute an energy
+  from the sparse two-electron integrals it contains. The same examples
+  in the other languages are listed in [[./examples.html][Examples]].
 
 * Writing nuclear coordinates
 
@@ -58,3 +59,309 @@ int main() {
   return 0;
 }
    #+end_src
+
+  Save it as =water.c= and compile it:
+
+  #+begin_src bash
+cc -I$TREXIO_PREFIX/include -L$TREXIO_PREFIX/lib water.c -ltrexio -o water
+  #+end_src
+
+* Reading a TREXIO file
+
+  This example reopens the =water.trexio= file written above, reads the
+  number of nuclei and the nuclear coordinates back, and prints them.
+  The back end is set to ~TREXIO_AUTO~, which lets the library find out
+  the format of the file by itself.
+
+  #+begin_src c
+#include <stdio.h>
+#include <stdint.h>
+#include <trexio.h>
+
+int main(void) {
+  int32_t nucleus_num = 0;
+  // coord[nucleus][component]: the three components of one nucleus are
+  // contiguous, which is the row-major [nucleus.num, 3] layout of the
+  // specification (the same buffer a Fortran program declares as
+  // coord(3, nucleus_num))
+  double coord[3][3];
+
+  // Open the file written by the previous example;
+  // TREXIO_AUTO lets the library find out the file format
+  trexio_exit_code rc;
+  trexio_t* f = trexio_open("water.trexio", 'r', TREXIO_AUTO, &rc);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+
+  // Read the number of nuclei
+  rc = trexio_read_nucleus_num (f, &nucleus_num);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+
+  // The number of nuclei is read from the file, which is not trusted:
+  // the library returns what the file holds, and this example sizes a
+  // fixed coord[3][3] array.
+  if (nucleus_num < 1 || nucleus_num > 3) {
+    fprintf(stderr, "Error: nucleus_num = %d is out of range (1..3)\n",
+            (int) nucleus_num);
+    return -1;
+  }
+
+  // Read the nuclear coordinates
+  rc = trexio_read_nucleus_coord (f, &coord[0][0]);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+
+  // Close the TREXIO file
+  rc = trexio_close(f);
+  if (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: %s\n", trexio_string_of_error(rc));
+    return -1;
+  }
+
+  printf("Number of nuclei: %d\n", (int) nucleus_num);
+  for (int i = 0; i < nucleus_num; ++i) {
+    printf("%12.8f %12.8f %12.8f\n",
+           coord[i][0], coord[i][1], coord[i][2]);
+  }
+  return 0;
+}
+  #+end_src
+
+  Save it as =read_back.c= and compile it:
+
+  #+begin_src bash
+cc -I$TREXIO_PREFIX/include -L$TREXIO_PREFIX/lib read_back.c -ltrexio -o read_back
+  #+end_src
+
+* Accessing sparse quantities (integrals)
+
+  This example computes the energy
+
+  \[
+  E = E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle j | h | i \rangle\,
+  +\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle k l | i j
+  \rangle\; \textrm{ with } \; 0 < i,j,k,l \le n
+  \]
+
+  from the number of molecular orbitals $n$, the nuclear repulsion
+  energy, the one-body reduced density matrix, the core Hamiltonian
+  integrals, the two-body reduced density matrix and the electron
+  repulsion integrals stored in a TREXIO file. The integrals are read
+  by blocks of =BUFSIZE= elements into a buffer, with 0-based indices
+  and no external library; the Fortran page shows the same program with
+  BLAS and OpenMP. The file is not trusted: the example refuses one
+  whose sparse indices fall outside $[0,n)$, and caps $n$ at
+  =MAX_MO_NUM= because it materialises two dense $n^4$ arrays (the
+  Fortran and Python pages materialise them too, so the cap belongs to
+  the example, not to TREXIO). Both terms are full sums of products, so
+  the column-major order in which TREXIO stores the two-index datasets
+  never has to be untangled: each product pairs elements read with the
+  same layout.
+
+  #+begin_src c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <trexio.h>
+
+// Number of sparse integrals read by each call
+#define BUFSIZE 100000
+
+// Largest number of orbitals this example handles. It keeps two dense
+// n^4 arrays: at n = 50 each one holds 50^4 = 6.25e6 doubles = 50 MB,
+// and the contraction is O(n^4). Raise it if you have the memory.
+#define MAX_MO_NUM 50
+
+// Offset of the element (i,j,k,l) in a dense (n,n,n,n) array. The
+// layout is the caller's choice, and this one is row-major (last index
+// running fastest); what matters is that G and W use the same layout,
+// so that the product below pairs the same integrals.
+static size_t idx4(const int32_t i, const int32_t j, const int32_t k,
+                   const int32_t l, const size_t n) {
+  return (((size_t) i * n + (size_t) j) * n + (size_t) k) * n + (size_t) l;
+}
+
+// The indices of a sparse element are returned as stored in the file, so
+// they have to be checked against mo_num before indexing a dense array.
+static int index_ok(const int32_t* index, const size_t n) {
+  for (int a = 0; a < 4; ++a) {
+    if (index[a] < 0 || (size_t) index[a] >= n) return 0;
+  }
+  return 1;
+}
+
+static void error(trexio_exit_code rc, const char* message) {
+  fprintf(stderr, "Error %s: %s\n", message, trexio_string_of_error(rc));
+  exit(EXIT_FAILURE);
+}
+
+int main(int argc, char* argv[]) {
+  if (argc != 2) {
+    fprintf(stderr, "Usage: %s file\n", argv[0]);
+    return EXIT_FAILURE;
+  }
+
+  // Open the TREXIO file
+  trexio_exit_code rc;
+  trexio_t* f = trexio_open(argv[1], 'r', TREXIO_AUTO, &rc);
+  if (rc != TREXIO_SUCCESS) error(rc, "opening the TREXIO file");
+
+  // Read the nuclear repulsion energy
+  double e_nn = 0.0;
+  rc = trexio_read_nucleus_repulsion(f, &e_nn);
+  if (rc != TREXIO_SUCCESS) error(rc, "reading nucleus_repulsion");
+
+  // Read the number of molecular orbitals
+  int32_t mo_num = 0;
+  rc = trexio_read_mo_num(f, &mo_num);
+  if (rc != TREXIO_SUCCESS) error(rc, "reading mo_num");
+
+  // This example materialises the dense n^4 arrays, so the dimension
+  // read from the file is checked before it sizes an allocation.
+  if (mo_num < 1 || mo_num > MAX_MO_NUM) {
+    fprintf(stderr, "Error: mo_num = %d is out of range (1..%d)\n",
+            (int) mo_num, MAX_MO_NUM);
+    return EXIT_FAILURE;
+  }
+
+  // Every quantity the program needs is checked before anything is
+  // allocated, so that a missing one does not leak the buffers.
+  if (trexio_has_mo_1e_int_core_hamiltonian(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: no core hamiltonian in the file\n");
+    return EXIT_FAILURE;
+  }
+  if (trexio_has_rdm_1e(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: no 1e RDM in the file\n");
+    return EXIT_FAILURE;
+  }
+  if (trexio_has_mo_2e_int_eri(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: no electron repulsion integrals in the file\n");
+    return EXIT_FAILURE;
+  }
+  if (trexio_has_rdm_2e(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, "Error: no two-body density matrix in the file\n");
+    return EXIT_FAILURE;
+  }
+
+  const size_t n  = (size_t) mo_num;
+  const size_t n2 = n * n;
+
+  // Dense one- and two-electron arrays, zeroed
+  double* h0 = (double*)  calloc(n2, sizeof(double));
+  double* d  = (double*)  calloc(n2, sizeof(double));
+  double* w  = (double*)  calloc(n2 * n2, sizeof(double));
+  double* g  = (double*)  calloc(n2 * n2, sizeof(double));
+
+  // Sparse quantities are read by blocks of BUFSIZE integrals
+  int32_t* index = (int32_t*) malloc(4 * BUFSIZE * sizeof(int32_t));
+  double*  value = (double*)  malloc(BUFSIZE * sizeof(double));
+  if (h0 == NULL || d == NULL || w == NULL || g == NULL ||
+      index == NULL || value == NULL) {
+    fprintf(stderr, "Error: allocation failed\n");
+    exit(EXIT_FAILURE);
+  }
+
+  // Read the core Hamiltonian
+  rc = trexio_read_mo_1e_int_core_hamiltonian(f, h0);
+  if (rc != TREXIO_SUCCESS) error(rc, "reading mo_1e_int_core_hamiltonian");
+
+  // Read the one-body reduced density matrix
+  rc = trexio_read_rdm_1e(f, d);
+  if (rc != TREXIO_SUCCESS) error(rc, "reading rdm_1e");
+
+  // Electron repulsion integrals: each call fills at most BUFSIZE
+  // quadruplets (i,j,k,l) and their values, and sets icount to the
+  // number actually read. The last call returns TREXIO_END.
+  int64_t offset = 0;
+  int64_t icount = BUFSIZE;
+  while (icount == BUFSIZE) {
+    rc = trexio_read_mo_2e_int_eri(f, offset, &icount, index, value);
+    if (rc != TREXIO_SUCCESS && rc != TREXIO_END)
+      error(rc, "reading mo_2e_int_eri");
+    offset += icount;
+    for (int64_t m = 0; m < icount; ++m) {
+      if (!index_ok(&index[4*m], n)) {
+        fprintf(stderr, "Error: sparse index outside the orbital range\n");
+        exit(EXIT_FAILURE);
+      }
+      const int32_t i = index[4*m+0];
+      const int32_t j = index[4*m+1];
+      const int32_t k = index[4*m+2];
+      const int32_t l = index[4*m+3];
+      // The eight permutations of (i,j,k,l) have the same value
+      w[idx4(i,j,k,l,n)] = value[m];
+      w[idx4(k,j,i,l,n)] = value[m];
+      w[idx4(i,l,k,j,n)] = value[m];
+      w[idx4(k,l,i,j,n)] = value[m];
+      w[idx4(j,i,l,k,n)] = value[m];
+      w[idx4(j,k,l,i,n)] = value[m];
+      w[idx4(l,i,j,k,n)] = value[m];
+      w[idx4(l,k,j,i,n)] = value[m];
+    }
+  }
+
+  // Two-body reduced density matrix
+  offset = 0;
+  icount = BUFSIZE;
+  while (icount == BUFSIZE) {
+    rc = trexio_read_rdm_2e(f, offset, &icount, index, value);
+    if (rc != TREXIO_SUCCESS && rc != TREXIO_END)
+      error(rc, "reading rdm_2e");
+    offset += icount;
+    for (int64_t m = 0; m < icount; ++m) {
+      if (!index_ok(&index[4*m], n)) {
+        fprintf(stderr, "Error: sparse index outside the orbital range\n");
+        exit(EXIT_FAILURE);
+      }
+      g[idx4(index[4*m+0], index[4*m+1], index[4*m+2], index[4*m+3], n)]
+        = value[m];
+    }
+  }
+
+  rc = trexio_close(f);
+  if (rc != TREXIO_SUCCESS) error(rc, "closing the TREXIO file");
+
+  // E = E_nn + sum_ij D_ij h0_ij + 1/2 sum_ijkl G_ijkl W_ijkl,
+  // accumulated in the same groups as the Fortran example
+  double e = 0.0;
+  for (size_t l = 0; l < n; ++l) {
+    for (size_t i = 0; i < n; ++i) {
+      e += d[i*n + l] * h0[i*n + l];
+    }
+    for (size_t k = 0; k < n; ++k) {
+      double column = 0.0;
+      for (size_t ij = 0; ij < n2; ++ij) {
+        column += g[ij*n2 + k*n + l] * w[ij*n2 + k*n + l];
+      }
+      e += 0.5 * column;
+    }
+  }
+  e += e_nn;
+
+  printf("Energy: %.15f\n", e);
+
+  free(h0);
+  free(d);
+  free(w);
+  free(g);
+  free(index);
+  free(value);
+  return EXIT_SUCCESS;
+}
+  #+end_src
+
+  Save it as =print_energy.c= and compile it:
+
+  #+begin_src bash
+cc -I$TREXIO_PREFIX/include -L$TREXIO_PREFIX/lib print_energy.c -ltrexio -o print_energy
+  #+end_src
+
+  The file name is the first command-line argument, as in the Fortran
+  and Python versions.
