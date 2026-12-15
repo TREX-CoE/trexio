@@ -125,6 +125,17 @@ if HAVE_HDF5
 ORG_FILES += src/templates_hdf5/templator_hdf5.org
 endif
 
+# Doc sources that must rebuild the html but are not inputs of the C tangle:
+# the pages below, the shared theme and the exporter scripts read by
+# build_doc.sh.
+DOC_ORG_FILES = \
+  $(srcdir)/docs/intro.org \
+  $(srcdir)/docs/lib.org \
+  $(srcdir)/docs/examples.org \
+  $(srcdir)/docs/examples_c.org \
+  $(srcdir)/docs/examples_fortran.org \
+  $(srcdir)/docs/examples_python.org
+
 src_libtrexio_la_SOURCES = $(trexio_h) $(SOURCES)
 src_libtrexio_la_LDFLAGS = -version-number \
   $(VERSION_MAJOR):$(VERSION_MINOR):$(VERSION_PATCH)
@@ -274,6 +285,9 @@ EXTRA_DIST += $(trexio_scm)
 
 HTML_TANGLED = docs/index.html            \
                docs/examples.html         \
+               docs/examples_c.html       \
+               docs/examples_fortran.html \
+               docs/examples_python.html  \
                docs/trex.html             \
                docs/README.html           \
                docs/templator_front.html  \
@@ -530,7 +544,11 @@ $(trexio_h): $(ORG_FILES) $(GENERATOR_FILES) trex.json
 	cd $(srcdir)/tools && \
 	  TREXIO_CONFIG_H="$(abs_builddir)/include/config.h" ./build_trexio.sh
 
-$(htmlizer): $(ORG_FILES) $(srcdir)/src/README.org
+$(htmlizer): $(ORG_FILES) $(DOC_ORG_FILES) $(srcdir)/src/README.org \
+             $(srcdir)/docs/theme.setup \
+             $(srcdir)/tools/emacs/config_doc.el \
+             $(srcdir)/tools/emacs/config_tangle.el \
+             $(srcdir)/tools/build_doc.sh
 	$(MKDIR_P) docs
 	touch $(htmlizer)
 	cd $(srcdir)/tools && ./build_doc.sh
