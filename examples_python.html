@@ -1,0 +1,677 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<!-- 2026-12-15 Tue 09:05 -->
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Examples in Python</title>
+<meta name="author" content="TREX-CoE" />
+<meta name="generator" content="Org Mode" />
+<style type="text/css">
+  #content { max-width: 60em; margin: auto; }
+  .title  { text-align: center;
+             margin-bottom: .2em; }
+  .subtitle { text-align: center;
+              font-size: medium;
+              font-weight: bold;
+              margin-top:0; }
+  .todo   { font-family: monospace; color: red; }
+  .done   { font-family: monospace; color: green; }
+  .priority { font-family: monospace; color: orange; }
+  .tag    { background-color: #eee; font-family: monospace;
+            padding: 2px; font-size: 80%; font-weight: normal; }
+  .timestamp { color: #bebebe; }
+  .timestamp-kwd { color: #5f9ea0; }
+  .org-right  { margin-left: auto; margin-right: 0px;  text-align: right; }
+  .org-left   { margin-left: 0px;  margin-right: auto; text-align: left; }
+  .org-center { margin-left: auto; margin-right: auto; text-align: center; }
+  .underline { text-decoration: underline; }
+  #postamble p, #preamble p { font-size: 90%; margin: .2em; }
+  p.verse { margin-left: 3%; }
+  pre {
+    border: 1px solid #e6e6e6;
+    border-radius: 3px;
+    background-color: #f2f2f2;
+    padding: 8pt;
+    font-family: monospace;
+    overflow: auto;
+    margin: 1.2em;
+  }
+  pre.src {
+    position: relative;
+    overflow: auto;
+  }
+  pre.src:before {
+    display: none;
+    position: absolute;
+    top: -8px;
+    right: 12px;
+    padding: 3px;
+    color: #555;
+    background-color: #f2f2f299;
+  }
+  pre.src:hover:before { display: inline; margin-top: 14px;}
+  /* Languages per Org manual */
+  pre.src-asymptote:before { content: 'Asymptote'; }
+  pre.src-awk:before { content: 'Awk'; }
+  pre.src-authinfo::before { content: 'Authinfo'; }
+  pre.src-C:before { content: 'C'; }
+  /* pre.src-C++ doesn't work in CSS */
+  pre.src-clojure:before { content: 'Clojure'; }
+  pre.src-css:before { content: 'CSS'; }
+  pre.src-D:before { content: 'D'; }
+  pre.src-ditaa:before { content: 'ditaa'; }
+  pre.src-dot:before { content: 'Graphviz'; }
+  pre.src-calc:before { content: 'Emacs Calc'; }
+  pre.src-emacs-lisp:before { content: 'Emacs Lisp'; }
+  pre.src-fortran:before { content: 'Fortran'; }
+  pre.src-gnuplot:before { content: 'gnuplot'; }
+  pre.src-haskell:before { content: 'Haskell'; }
+  pre.src-hledger:before { content: 'hledger'; }
+  pre.src-java:before { content: 'Java'; }
+  pre.src-js:before { content: 'Javascript'; }
+  pre.src-latex:before { content: 'LaTeX'; }
+  pre.src-ledger:before { content: 'Ledger'; }
+  pre.src-lisp:before { content: 'Lisp'; }
+  pre.src-lilypond:before { content: 'Lilypond'; }
+  pre.src-lua:before { content: 'Lua'; }
+  pre.src-matlab:before { content: 'MATLAB'; }
+  pre.src-mscgen:before { content: 'Mscgen'; }
+  pre.src-ocaml:before { content: 'Objective Caml'; }
+  pre.src-octave:before { content: 'Octave'; }
+  pre.src-org:before { content: 'Org mode'; }
+  pre.src-oz:before { content: 'OZ'; }
+  pre.src-plantuml:before { content: 'Plantuml'; }
+  pre.src-processing:before { content: 'Processing.js'; }
+  pre.src-python:before { content: 'Python'; }
+  pre.src-R:before { content: 'R'; }
+  pre.src-ruby:before { content: 'Ruby'; }
+  pre.src-sass:before { content: 'Sass'; }
+  pre.src-scheme:before { content: 'Scheme'; }
+  pre.src-screen:before { content: 'Gnu Screen'; }
+  pre.src-sed:before { content: 'Sed'; }
+  pre.src-sh:before { content: 'shell'; }
+  pre.src-sql:before { content: 'SQL'; }
+  pre.src-sqlite:before { content: 'SQLite'; }
+  /* additional languages in org.el's org-babel-load-languages alist */
+  pre.src-forth:before { content: 'Forth'; }
+  pre.src-io:before { content: 'IO'; }
+  pre.src-J:before { content: 'J'; }
+  pre.src-makefile:before { content: 'Makefile'; }
+  pre.src-maxima:before { content: 'Maxima'; }
+  pre.src-perl:before { content: 'Perl'; }
+  pre.src-picolisp:before { content: 'Pico Lisp'; }
+  pre.src-scala:before { content: 'Scala'; }
+  pre.src-shell:before { content: 'Shell Script'; }
+  pre.src-ebnf2ps:before { content: 'ebfn2ps'; }
+  /* additional language identifiers per "defun org-babel-execute"
+       in ob-*.el */
+  pre.src-cpp:before  { content: 'C++'; }
+  pre.src-abc:before  { content: 'ABC'; }
+  pre.src-coq:before  { content: 'Coq'; }
+  pre.src-groovy:before  { content: 'Groovy'; }
+  /* additional language identifiers from org-babel-shell-names in
+     ob-shell.el: ob-shell is the only babel language using a lambda to put
+     the execution function name together. */
+  pre.src-bash:before  { content: 'bash'; }
+  pre.src-csh:before  { content: 'csh'; }
+  pre.src-ash:before  { content: 'ash'; }
+  pre.src-dash:before  { content: 'dash'; }
+  pre.src-ksh:before  { content: 'ksh'; }
+  pre.src-mksh:before  { content: 'mksh'; }
+  pre.src-posh:before  { content: 'posh'; }
+  /* Additional Emacs modes also supported by the LaTeX listings package */
+  pre.src-ada:before { content: 'Ada'; }
+  pre.src-asm:before { content: 'Assembler'; }
+  pre.src-caml:before { content: 'Caml'; }
+  pre.src-delphi:before { content: 'Delphi'; }
+  pre.src-html:before { content: 'HTML'; }
+  pre.src-idl:before { content: 'IDL'; }
+  pre.src-mercury:before { content: 'Mercury'; }
+  pre.src-metapost:before { content: 'MetaPost'; }
+  pre.src-modula-2:before { content: 'Modula-2'; }
+  pre.src-pascal:before { content: 'Pascal'; }
+  pre.src-ps:before { content: 'PostScript'; }
+  pre.src-prolog:before { content: 'Prolog'; }
+  pre.src-simula:before { content: 'Simula'; }
+  pre.src-tcl:before { content: 'tcl'; }
+  pre.src-tex:before { content: 'TeX'; }
+  pre.src-plain-tex:before { content: 'Plain TeX'; }
+  pre.src-verilog:before { content: 'Verilog'; }
+  pre.src-vhdl:before { content: 'VHDL'; }
+  pre.src-xml:before { content: 'XML'; }
+  pre.src-nxml:before { content: 'XML'; }
+  /* add a generic configuration mode; LaTeX export needs an additional
+     (add-to-list 'org-latex-listings-langs '(conf " ")) in .emacs */
+  pre.src-conf:before { content: 'Configuration File'; }
+
+  table { border-collapse:collapse; }
+  caption.t-above { caption-side: top; }
+  caption.t-bottom { caption-side: bottom; }
+  td, th { vertical-align:top;  }
+  th.org-right  { text-align: center;  }
+  th.org-left   { text-align: center;   }
+  th.org-center { text-align: center; }
+  td.org-right  { text-align: right;  }
+  td.org-left   { text-align: left;   }
+  td.org-center { text-align: center; }
+  dt { font-weight: bold; }
+  .footpara { display: inline; }
+  .footdef  { margin-bottom: 1em; }
+  .figure { padding: 1em; }
+  .figure p { text-align: center; }
+  .equation-container {
+    display: table;
+    text-align: center;
+    width: 100%;
+  }
+  .equation {
+    vertical-align: middle;
+  }
+  .equation-label {
+    display: table-cell;
+    text-align: right;
+    vertical-align: middle;
+  }
+  .inlinetask {
+    padding: 10px;
+    border: 2px solid gray;
+    margin: 10px;
+    background: #ffffcc;
+  }
+  #org-div-home-and-up
+   { text-align: right; font-size: 70%; white-space: nowrap; }
+  textarea { overflow-x: auto; }
+  .linenr { font-size: smaller }
+  .code-highlighted { background-color: #ffff00; }
+  .org-info-js_info-navigation { border-style: none; }
+  #org-info-js_console-label
+    { font-size: 10px; font-weight: bold; white-space: nowrap; }
+  .org-info-js_search-highlight
+    { background-color: #ffff00; color: #000000; font-weight: bold; }
+  .org-svg { }
+</style>
+<link rel="stylesheet" title="Standard" href="trexio.css" type="text/css" />
+
+<script src="org-info.js">
+// @license magnet:?xt=urn:btih:1f739d935676111cfff4b4693e3816e664797050&amp;dn=gpl-3.0.txt GPL-v3-or-Later
+// @license-end
+</script>
+
+<script>
+// @license magnet:?xt=urn:btih:1f739d935676111cfff4b4693e3816e664797050&amp;dn=gpl-3.0.txt GPL-v3-or-Later
+org_html_manager.set("TOC_DEPTH", "4");
+org_html_manager.set("LINK_HOME", "index.html");
+org_html_manager.set("LINK_UP", "");
+org_html_manager.set("LOCAL_TOC", "1");
+org_html_manager.set("VIEW_BUTTONS", "0");
+org_html_manager.set("MOUSE_HINT", "underline");
+org_html_manager.set("FIXED_TOC", "0");
+org_html_manager.set("TOC", "0");
+org_html_manager.set("VIEW", "info");
+org_html_manager.setup();  // activate after the parameters are set
+// @license-end
+</script>
+<script>
+  window.MathJax = {
+    tex: {
+      ams: {
+        multlineWidth: '85%'
+      },
+      tags: 'ams',
+      tagSide: 'right',
+      tagIndent: '.8em'
+    },
+    chtml: {
+      scale: 1.0,
+      displayAlign: 'center',
+      displayIndent: '0em'
+    },
+    svg: {
+      scale: 1.0,
+      displayAlign: 'center',
+      displayIndent: '0em'
+    },
+    output: {
+      font: 'mathjax-modern',
+      displayOverflow: 'overflow'
+    }
+  };
+</script>
+
+<script
+  id="MathJax-script"
+  async
+  src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
+</script>
+</head>
+<body>
+<div id="org-div-home-and-up">
+ <a accesskey="h" href=""> UP </a>
+ |
+ <a accesskey="H" href="index.html"> HOME </a>
+</div><div id="content" class="content">
+<h1 class="title">Examples in Python</h1>
+<div id="table-of-contents" role="doc-toc">
+<h2>Table of Contents</h2>
+<div id="text-table-of-contents" role="doc-toc">
+<ul>
+<li><a href="#orgc735772">1. Writing nuclear coordinates</a></li>
+<li><a href="#org1580483">2. Accessing sparse quantities (integrals)</a>
+<ul>
+<li><a href="#org8d434c0">2.1. Obtain the name of the TREXIO file from the command line, and open it for reading</a></li>
+<li><a href="#orga7ae53b">2.2. Read the nuclear repulsion energy</a></li>
+<li><a href="#orgcb85a02">2.3. Read the number of molecular orbitals</a></li>
+<li><a href="#orgef92afd">2.4. Read one-electron quantities</a></li>
+<li><a href="#org11695cb">2.5. Read two-electron quantities</a>
+<ul>
+<li><a href="#org1969ea4">2.5.1. Electron repulsion integrals</a></li>
+<li><a href="#org997cbed">2.5.2. Reduced density matrix</a></li>
+</ul>
+</li>
+<li><a href="#org3783672">2.6. Compute the energy</a></li>
+</ul>
+</li>
+<li><a href="#org5cc927b">3. Reordering basis functions</a>
+<ul>
+<li><a href="#org6912166">3.1. Cartesian AOs</a></li>
+<li><a href="#org3e71ee1">3.2. Spherical AOs</a></li>
+<li><a href="#org7466740">3.3. Reordering the MOs</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</div>
+<p>
+This page contains the Python examples, which use the <code>trexio</code> module
+of the TREXIO Python binding: writing the water coordinates, reading
+the sparse integrals and computing the energy, and reordering basis
+functions into TREXIO order. The examples in the other languages are
+listed in <a href="./examples.html">Examples</a>.
+</p>
+<div id="outline-container-orgc735772" class="outline-2">
+<h2 id="orgc735772"><span class="section-number-2">1.</span> Writing nuclear coordinates</h2>
+<div class="outline-text-2" id="text-1">
+<p>
+This example demonstrates how to write the nuclear coordinates of a
+water molecule to a file using TREXIO. It covers the basic steps
+involved in opening a file, writing data, and closing it, as well as
+the necessary TREXIO functions to perform these actions.
+</p>
+
+<p>
+This code uses the TREXIO Python binding to create a new TREXIO file named
+<code>water.trexio</code>, and write the nuclear coordinates of a water molecule.
+</p>
+
+<p>
+The <code>coord</code> variable is a list of three lists, each containing the x, y,
+and z coordinates of the water molecule's nuclei.
+</p>
+
+<p>
+The <code>with</code> statement is used to ensure the file is properly closed after
+the write is complete.
+</p>
+
+<p>
+The <code>trexio.write_nucleus_num</code> function is used to write the number of
+nuclei in the system.
+</p>
+
+<p>
+The <code>trexio.write_nucleus_coord</code> function is used to write the nuclear
+coordinates of the system.
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a020f0;">import</span> trexio
+<span style="color: #a0522d;">coord</span> = [    # <span style="color: #b22222;">xyz coordinates in atomic units
+</span>    [0. , 0., -0.24962655],
+    [0. , 2.70519714, 1.85136466],
+    [0. , -2.70519714, 1.85136466]
+]
+# <span style="color: #b22222;">The Python API calls can raise `trexio.Error`
+</span># <span style="color: #b22222;">exceptions to be handled via try/except clauses
+</span># <span style="color: #b22222;">in the user application
+</span><span style="color: #a020f0;">with</span> trexio.File(<span style="color: #8b2252;">"water.trexio"</span>, <span style="color: #8b2252;">'w'</span>,
+                 back_end=trexio.TREXIO_HDF5) <span style="color: #a020f0;">as</span> f:
+    trexio.write_nucleus_num(f, <span style="color: #483d8b;">len</span>(coord))
+    trexio.write_nucleus_coord(f, coord)
+
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-org1580483" class="outline-2">
+<h2 id="org1580483"><span class="section-number-2">2.</span> Accessing sparse quantities (integrals)</h2>
+<div class="outline-text-2" id="text-2">
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a020f0;">import</span> sys
+<span style="color: #a020f0;">import</span> trexio
+<span style="color: #a020f0;">import</span> numpy <span style="color: #a020f0;">as</span> np
+
+<span style="color: #a0522d;">BUFSIZE</span> = 100000
+</pre>
+</div>
+
+<p>
+This program computes the energy as:
+</p>
+
+<p>
+\[
+   E = E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle j | h | i \rangle\,
+   +\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle k l | i j
+   \rangle\; \textrm{ with } \; 0 < i,j,k,l \le n
+   \]
+One needs to read from the TREXIO file:
+</p>
+
+<dl class="org-dl">
+<dt>\(n\)</dt><dd>The number of molecular orbitals</dd>
+<dt>\(E_{\text{NN}}\)</dt><dd>The nuclear repulsion energy</dd>
+<dt>\(\gamma_{ij}\)</dt><dd>The one-body reduced density matrix</dd>
+<dt>\(\langle j |h| i \rangle\)</dt><dd>The one-electron Hamiltonian integrals</dd>
+<dt>\(\Gamma_{ijkl}\)</dt><dd>The two-body reduced density matrix</dd>
+<dt>\(\langle k l  | i j \rangle\)</dt><dd>The electron repulsion integrals</dd>
+</dl>
+</div>
+<div id="outline-container-org8d434c0" class="outline-3">
+<h3 id="org8d434c0"><span class="section-number-3">2.1.</span> Obtain the name of the TREXIO file from the command line, and open it for reading</h3>
+<div class="outline-text-3" id="text-2-1">
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">filename</span> = sys.argv[1]
+<span style="color: #a0522d;">f</span> = trexio.File(filename, <span style="color: #8b2252;">'r'</span>, trexio.TREXIO_AUTO)
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-orga7ae53b" class="outline-3">
+<h3 id="orga7ae53b"><span class="section-number-3">2.2.</span> Read the nuclear repulsion energy</h3>
+<div class="outline-text-3" id="text-2-2">
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">E_nn</span> = trexio.read_nucleus_repulsion(f)
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-orgcb85a02" class="outline-3">
+<h3 id="orgcb85a02"><span class="section-number-3">2.3.</span> Read the number of molecular orbitals</h3>
+<div class="outline-text-3" id="text-2-3">
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">n</span> = trexio.read_mo_num(f)
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-orgef92afd" class="outline-3">
+<h3 id="orgef92afd"><span class="section-number-3">2.4.</span> Read one-electron quantities</h3>
+<div class="outline-text-3" id="text-2-4">
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a020f0;">if</span> <span style="color: #a020f0;">not</span> trexio.has_mo_1e_int_core_hamiltonian(f):
+  <span style="color: #483d8b;">print</span>(<span style="color: #8b2252;">"No core hamiltonian in file"</span>)
+  sys.<span style="color: #008b8b;">exit</span>(-1)
+
+<span style="color: #a0522d;">h0</span> = trexio.read_mo_1e_int_core_hamiltonian(f)
+
+<span style="color: #a020f0;">if</span> <span style="color: #a020f0;">not</span> trexio.has_rdm_1e(f):
+  <span style="color: #483d8b;">print</span>(<span style="color: #8b2252;">"No 1e RDM in file"</span>)
+  sys.<span style="color: #008b8b;">exit</span>(-1)
+
+<span style="color: #a0522d;">D</span> = trexio.read_rdm_1e(f)
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-org11695cb" class="outline-3">
+<h3 id="org11695cb"><span class="section-number-3">2.5.</span> Read two-electron quantities</h3>
+<div class="outline-text-3" id="text-2-5">
+</div>
+<div id="outline-container-org1969ea4" class="outline-4">
+<h4 id="org1969ea4"><span class="section-number-4">2.5.1.</span> Electron repulsion integrals</h4>
+<div class="outline-text-4" id="text-2-5-1">
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a020f0;">if</span> <span style="color: #a020f0;">not</span> trexio.has_mo_2e_int_eri(f):
+  <span style="color: #483d8b;">print</span>(<span style="color: #8b2252;">"No electron repulsion integrals in file"</span>)
+  sys.<span style="color: #008b8b;">exit</span>(-1)
+
+<span style="color: #a0522d;">size_max</span> = trexio.read_mo_2e_int_eri_size(f)
+
+<span style="color: #a0522d;">offset</span> = 0
+<span style="color: #a0522d;">icount</span> = BUFSIZE
+<span style="color: #a0522d;">feof</span> = <span style="color: #008b8b;">False</span>
+<span style="color: #a0522d;">W</span> = np.zeros( (n,n,n,n) )
+<span style="color: #a020f0;">while</span> <span style="color: #a020f0;">not</span> feof:
+  <span style="color: #a0522d;">buffer_index</span>, <span style="color: #a0522d;">buffer_values</span>, <span style="color: #a0522d;">icount</span>, <span style="color: #a0522d;">feof</span> = trexio.read_mo_2e_int_eri(f, offset, icount)
+  <span style="color: #a0522d;">offset</span> += icount
+  <span style="color: #a020f0;">for</span> m <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">range</span>(icount):
+    <span style="color: #a0522d;">i</span>, <span style="color: #a0522d;">j</span>, <span style="color: #a0522d;">k</span>, <span style="color: #a0522d;">l</span> = buffer_index[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">i</span>,<span style="color: #a0522d;">j</span>,<span style="color: #a0522d;">k</span>,<span style="color: #a0522d;">l</span>] = buffer_values[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">k</span>,<span style="color: #a0522d;">j</span>,<span style="color: #a0522d;">i</span>,<span style="color: #a0522d;">l</span>] = buffer_values[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">i</span>,<span style="color: #a0522d;">l</span>,<span style="color: #a0522d;">k</span>,<span style="color: #a0522d;">j</span>] = buffer_values[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">k</span>,<span style="color: #a0522d;">l</span>,<span style="color: #a0522d;">i</span>,<span style="color: #a0522d;">j</span>] = buffer_values[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">j</span>,<span style="color: #a0522d;">i</span>,<span style="color: #a0522d;">l</span>,<span style="color: #a0522d;">k</span>] = buffer_values[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">j</span>,<span style="color: #a0522d;">k</span>,<span style="color: #a0522d;">l</span>,<span style="color: #a0522d;">i</span>] = buffer_values[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">l</span>,<span style="color: #a0522d;">i</span>,<span style="color: #a0522d;">j</span>,<span style="color: #a0522d;">k</span>] = buffer_values[m]
+    <span style="color: #a0522d;">W</span>[<span style="color: #a0522d;">l</span>,<span style="color: #a0522d;">k</span>,<span style="color: #a0522d;">j</span>,<span style="color: #a0522d;">i</span>] = buffer_values[m]
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-org997cbed" class="outline-4">
+<h4 id="org997cbed"><span class="section-number-4">2.5.2.</span> Reduced density matrix</h4>
+<div class="outline-text-4" id="text-2-5-2">
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a020f0;">if</span> <span style="color: #a020f0;">not</span> trexio.has_rdm_2e(f):
+  <span style="color: #483d8b;">print</span>(<span style="color: #8b2252;">"No two-body density matrix in file"</span>)
+
+<span style="color: #a0522d;">offset</span> = 0
+<span style="color: #a0522d;">icount</span> = BUFSIZE
+<span style="color: #a0522d;">feof</span> = <span style="color: #008b8b;">False</span>
+<span style="color: #a0522d;">G</span> = np.zeros( (n,n,n,n) )
+<span style="color: #a020f0;">while</span> <span style="color: #a020f0;">not</span> feof:
+  <span style="color: #a0522d;">buffer_index</span>, <span style="color: #a0522d;">buffer_values</span>, <span style="color: #a0522d;">icount</span>, <span style="color: #a0522d;">feof</span> = trexio.read_rdm_2e(f, offset, icount)
+  <span style="color: #a0522d;">offset</span> += icount
+  <span style="color: #a020f0;">for</span> m <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">range</span>(icount):
+    <span style="color: #a0522d;">i</span>, <span style="color: #a0522d;">j</span>, <span style="color: #a0522d;">k</span>, <span style="color: #a0522d;">l</span> = buffer_index[m]
+    <span style="color: #a0522d;">G</span>[<span style="color: #a0522d;">i</span>,<span style="color: #a0522d;">j</span>,<span style="color: #a0522d;">k</span>,<span style="color: #a0522d;">l</span>] = buffer_values[m]
+
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-org3783672" class="outline-3">
+<h3 id="org3783672"><span class="section-number-3">2.6.</span> Compute the energy</h3>
+<div class="outline-text-3" id="text-2-6">
+<p>
+When the orbitals are real, we can use
+</p>
+\begin{eqnarray*}
+E &=& E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle j | h | i \rangle\,
++\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle k l | i j
+\rangle \\
+  &=& E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle i | h | j \rangle\,
++\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle i j | k l
+\rangle \\
+\end{eqnarray*}
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">G</span> = np.reshape(G, (n*n, n*n) )
+<span style="color: #a0522d;">W</span> = np.reshape(W, (n*n, n*n) )
+<span style="color: #a0522d;">E</span> = E_nn
+<span style="color: #a0522d;">E</span> += 0.5*<span style="color: #483d8b;">sum</span>( [ np.dot(G[:,l], W[:,l]) <span style="color: #a020f0;">for</span> l <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">range</span>(n*n) ] )
+<span style="color: #a0522d;">E</span> += <span style="color: #483d8b;">sum</span>( [ np.dot(D[:,l], h0[:,l]) <span style="color: #a020f0;">for</span> l <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">range</span>(n) ] )
+
+<span style="color: #483d8b;">print</span> (f<span style="color: #8b2252;">"Energy: </span>{E}<span style="color: #8b2252;">"</span>)
+</pre>
+</div>
+</div>
+</div>
+</div>
+<div id="outline-container-org5cc927b" class="outline-2">
+<h2 id="org5cc927b"><span class="section-number-2">3.</span> Reordering basis functions</h2>
+<div class="outline-text-2" id="text-3">
+<p>
+Here is a simple recipe to reorder your atomic orbitals in TREXIO
+ordering, and to apply this re-ordering to your MOs.
+</p>
+</div>
+<div id="outline-container-org6912166" class="outline-3">
+<h3 id="org6912166"><span class="section-number-3">3.1.</span> Cartesian AOs</h3>
+<div class="outline-text-3" id="text-3-1">
+<ol class="org-ol">
+<li><p>
+Specify the ordering used by your software in a list, for each angular momentum.
+Here is a simple example for Molden ordering.
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">conv</span> = [ [ <span style="color: #8b2252;">'s'</span> ],
+         [<span style="color: #8b2252;">'x'</span>, <span style="color: #8b2252;">'y'</span>, <span style="color: #8b2252;">'z'</span>],
+         [<span style="color: #8b2252;">'xx'</span>, <span style="color: #8b2252;">'yy'</span>, <span style="color: #8b2252;">'zz'</span>, <span style="color: #8b2252;">'xy'</span>, <span style="color: #8b2252;">'xz'</span>, <span style="color: #8b2252;">'yz'</span>],
+         [<span style="color: #8b2252;">'xxx'</span>, <span style="color: #8b2252;">'yyy'</span>, <span style="color: #8b2252;">'zzz'</span>, <span style="color: #8b2252;">'xyy'</span>, <span style="color: #8b2252;">'xxy'</span>, <span style="color: #8b2252;">'xxz'</span>, <span style="color: #8b2252;">'xzz'</span>, <span style="color: #8b2252;">'yzz'</span>, <span style="color: #8b2252;">'yyz'</span>, <span style="color: #8b2252;">'xyz'</span>],
+         [<span style="color: #8b2252;">'xxxx'</span>, <span style="color: #8b2252;">'yyyy'</span>, <span style="color: #8b2252;">'zzzz'</span>, <span style="color: #8b2252;">'xxxy'</span>, <span style="color: #8b2252;">'xxxz'</span>, <span style="color: #8b2252;">'xyyy'</span>, <span style="color: #8b2252;">'yyyz'</span>, <span style="color: #8b2252;">'xzzz'</span>, <span style="color: #8b2252;">'yzzz'</span>, <span style="color: #8b2252;">'xxyy'</span>, <span style="color: #8b2252;">'xxzz'</span>, <span style="color: #8b2252;">'yyzz'</span>, <span style="color: #8b2252;">'xxyz'</span>, <span style="color: #8b2252;">'xyyz'</span>, <span style="color: #8b2252;">'xyzz'</span>] ]
+</pre>
+</div>
+
+<p>
+<code>conv[l]</code> returns the ordering for angular momentum <code>l</code>.
+</p></li>
+
+<li><p>
+Iterate over the shells, and append the corresponding predefined lists
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">ao</span> = []
+<span style="color: #a020f0;">for</span> l <span style="color: #a020f0;">in</span> shell_ang_mom:
+       ao.append(conv[l])
+</pre>
+</div></li>
+
+<li><p>
+For each shell, assign a numerical index to each AO, then reorder them lexicographically
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">ao_ordering</span> = []
+<span style="color: #a0522d;">j</span> = 0
+<span style="color: #a020f0;">for</span> k,l <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">enumerate</span>(ao):
+      <span style="color: #a0522d;">accu</span> = [ (x, i+j) <span style="color: #a020f0;">for</span> i,x <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">enumerate</span>(l) ]
+      accu.sort()
+      <span style="color: #a0522d;">ao_ordering</span> += accu
+      <span style="color: #a0522d;">j</span> += <span style="color: #483d8b;">len</span>(l)
+<span style="color: #a0522d;">ao_ordering</span> = [ i <span style="color: #a020f0;">for</span> (_,i) <span style="color: #a020f0;">in</span> ao_ordering ]
+</pre>
+</div></li>
+</ol>
+</div>
+</div>
+<div id="outline-container-org3e71ee1" class="outline-3">
+<h3 id="org3e71ee1"><span class="section-number-3">3.2.</span> Spherical AOs</h3>
+<div class="outline-text-3" id="text-3-2">
+<p>
+For spherical AOs, you can adopt a similar approach as for Cartesian AOs,
+but you will need to define a function that generates a string to
+ensure lexicographic sorting functions correctly.
+</p>
+
+<ol class="org-ol">
+<li><p>
+Specify the ordering used by your software in a list, for each angular momentum.
+Here is a simple example for Molden ordering.
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">conv</span> = [ [<span style="color: #8b2252;">'s'</span>],
+         [<span style="color: #8b2252;">'p+1'</span>, <span style="color: #8b2252;">'p-1'</span>, <span style="color: #8b2252;">'p+0'</span>],
+         [<span style="color: #8b2252;">'d+0'</span>, <span style="color: #8b2252;">'d+1'</span>, <span style="color: #8b2252;">'d-1'</span>, <span style="color: #8b2252;">'d+2'</span>, <span style="color: #8b2252;">'d-2'</span>],
+         [<span style="color: #8b2252;">'f+0'</span>, <span style="color: #8b2252;">'f+1'</span>, <span style="color: #8b2252;">'f-1'</span>, <span style="color: #8b2252;">'f+2'</span>, <span style="color: #8b2252;">'f-2'</span>, <span style="color: #8b2252;">'f+3'</span>, <span style="color: #8b2252;">'f-3'</span>],
+         [<span style="color: #8b2252;">'g+0'</span>, <span style="color: #8b2252;">'g+1'</span>, <span style="color: #8b2252;">'g-1'</span>, <span style="color: #8b2252;">'g+2'</span>, <span style="color: #8b2252;">'g-2'</span>, <span style="color: #8b2252;">'g+3'</span>, <span style="color: #8b2252;">'g-3'</span>, <span style="color: #8b2252;">'g+4'</span>, <span style="color: #8b2252;">'g-4'</span>] ]
+</pre>
+</div></li>
+
+<li><p>
+Iterate over the shells, and append the corresponding predefined lists
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">ao</span> = []
+<span style="color: #a020f0;">for</span> l <span style="color: #a020f0;">in</span> shell_ang_mom:
+       ao.append(conv[l])
+</pre>
+</div></li>
+
+<li><p>
+Create a sorting function
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a020f0;">def</span> <span style="color: #0000ff;">f_sort</span>(x):
+    <span style="color: #a020f0;">if</span> <span style="color: #483d8b;">len</span>(x) == 1:
+        <span style="color: #a020f0;">return</span> 0          # <span style="color: #b22222;">an s shell has no m label
+</span>    <span style="color: #a0522d;">m</span> = <span style="color: #483d8b;">int</span>(x[1:])
+    <span style="color: #a020f0;">if</span> m&gt;=0:
+        <span style="color: #a020f0;">return</span> 2*m
+    <span style="color: #a020f0;">else</span>:
+        <span style="color: #a020f0;">return</span> -2*m+1
+</pre>
+</div></li>
+</ol>
+
+<ol class="org-ol">
+<li><p>
+For each shell, assign a numerical index to each AO, then reorder them lexicographically
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">ao_ordering</span> = []
+<span style="color: #a0522d;">j</span> = 0
+<span style="color: #a020f0;">for</span> k,l <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">enumerate</span>(ao):
+      <span style="color: #a0522d;">accu</span> = [ (f_sort(x), i+j) <span style="color: #a020f0;">for</span> i,x <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">enumerate</span>(l) ]
+      accu.sort()
+      <span style="color: #a0522d;">ao_ordering</span> += accu
+      <span style="color: #a0522d;">j</span> += <span style="color: #483d8b;">len</span>(l)
+
+<span style="color: #a0522d;">ao_ordering</span> = [ i <span style="color: #a020f0;">for</span> (_,i) <span style="color: #a020f0;">in</span> ao_ordering ]
+</pre>
+</div></li>
+</ol>
+</div>
+</div>
+<div id="outline-container-org7466740" class="outline-3">
+<h3 id="org7466740"><span class="section-number-3">3.3.</span> Reordering the MOs</h3>
+<div class="outline-text-3" id="text-3-3">
+<p>
+Apply the ordering to each MO, and concatenate them in a 1D array
+to pass it to trexio:
+</p>
+
+<div class="org-src-container">
+<pre class="src src-python"><span style="color: #a0522d;">MoMatrix</span> = []
+<span style="color: #a020f0;">for</span> mo <span style="color: #a020f0;">in</span> mo_coef:
+      <span style="color: #a0522d;">vector</span> = np.zeros(ao_num)
+      <span style="color: #a020f0;">for</span> i, x <span style="color: #a020f0;">in</span> <span style="color: #483d8b;">enumerate</span>(mo):
+         <span style="color: #a0522d;">vector</span>[i] = x
+      <span style="color: #a020f0;">for</span> i <span style="color: #a020f0;">in</span> ao_ordering:
+         MoMatrix.append(vector[i])
+
+trexio.write_mo_coefficient(trexio_file, MoMatrix)
+
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div id="postamble" class="status">
+<p class="author">Author: TREX-CoE</p>
+<p class="date">Created: 2026-12-15 Tue 09:05</p>
+<p class="validation"><a href="https://validator.w3.org/check?uri=referer">Validate</a></p>
+</div>
+</body>
+</html>

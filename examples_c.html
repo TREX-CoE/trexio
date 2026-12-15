@@ -1,0 +1,669 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
+"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<!-- 2026-12-15 Tue 09:05 -->
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Examples in C</title>
+<meta name="author" content="TREX-CoE" />
+<meta name="generator" content="Org Mode" />
+<style type="text/css">
+  #content { max-width: 60em; margin: auto; }
+  .title  { text-align: center;
+             margin-bottom: .2em; }
+  .subtitle { text-align: center;
+              font-size: medium;
+              font-weight: bold;
+              margin-top:0; }
+  .todo   { font-family: monospace; color: red; }
+  .done   { font-family: monospace; color: green; }
+  .priority { font-family: monospace; color: orange; }
+  .tag    { background-color: #eee; font-family: monospace;
+            padding: 2px; font-size: 80%; font-weight: normal; }
+  .timestamp { color: #bebebe; }
+  .timestamp-kwd { color: #5f9ea0; }
+  .org-right  { margin-left: auto; margin-right: 0px;  text-align: right; }
+  .org-left   { margin-left: 0px;  margin-right: auto; text-align: left; }
+  .org-center { margin-left: auto; margin-right: auto; text-align: center; }
+  .underline { text-decoration: underline; }
+  #postamble p, #preamble p { font-size: 90%; margin: .2em; }
+  p.verse { margin-left: 3%; }
+  pre {
+    border: 1px solid #e6e6e6;
+    border-radius: 3px;
+    background-color: #f2f2f2;
+    padding: 8pt;
+    font-family: monospace;
+    overflow: auto;
+    margin: 1.2em;
+  }
+  pre.src {
+    position: relative;
+    overflow: auto;
+  }
+  pre.src:before {
+    display: none;
+    position: absolute;
+    top: -8px;
+    right: 12px;
+    padding: 3px;
+    color: #555;
+    background-color: #f2f2f299;
+  }
+  pre.src:hover:before { display: inline; margin-top: 14px;}
+  /* Languages per Org manual */
+  pre.src-asymptote:before { content: 'Asymptote'; }
+  pre.src-awk:before { content: 'Awk'; }
+  pre.src-authinfo::before { content: 'Authinfo'; }
+  pre.src-C:before { content: 'C'; }
+  /* pre.src-C++ doesn't work in CSS */
+  pre.src-clojure:before { content: 'Clojure'; }
+  pre.src-css:before { content: 'CSS'; }
+  pre.src-D:before { content: 'D'; }
+  pre.src-ditaa:before { content: 'ditaa'; }
+  pre.src-dot:before { content: 'Graphviz'; }
+  pre.src-calc:before { content: 'Emacs Calc'; }
+  pre.src-emacs-lisp:before { content: 'Emacs Lisp'; }
+  pre.src-fortran:before { content: 'Fortran'; }
+  pre.src-gnuplot:before { content: 'gnuplot'; }
+  pre.src-haskell:before { content: 'Haskell'; }
+  pre.src-hledger:before { content: 'hledger'; }
+  pre.src-java:before { content: 'Java'; }
+  pre.src-js:before { content: 'Javascript'; }
+  pre.src-latex:before { content: 'LaTeX'; }
+  pre.src-ledger:before { content: 'Ledger'; }
+  pre.src-lisp:before { content: 'Lisp'; }
+  pre.src-lilypond:before { content: 'Lilypond'; }
+  pre.src-lua:before { content: 'Lua'; }
+  pre.src-matlab:before { content: 'MATLAB'; }
+  pre.src-mscgen:before { content: 'Mscgen'; }
+  pre.src-ocaml:before { content: 'Objective Caml'; }
+  pre.src-octave:before { content: 'Octave'; }
+  pre.src-org:before { content: 'Org mode'; }
+  pre.src-oz:before { content: 'OZ'; }
+  pre.src-plantuml:before { content: 'Plantuml'; }
+  pre.src-processing:before { content: 'Processing.js'; }
+  pre.src-python:before { content: 'Python'; }
+  pre.src-R:before { content: 'R'; }
+  pre.src-ruby:before { content: 'Ruby'; }
+  pre.src-sass:before { content: 'Sass'; }
+  pre.src-scheme:before { content: 'Scheme'; }
+  pre.src-screen:before { content: 'Gnu Screen'; }
+  pre.src-sed:before { content: 'Sed'; }
+  pre.src-sh:before { content: 'shell'; }
+  pre.src-sql:before { content: 'SQL'; }
+  pre.src-sqlite:before { content: 'SQLite'; }
+  /* additional languages in org.el's org-babel-load-languages alist */
+  pre.src-forth:before { content: 'Forth'; }
+  pre.src-io:before { content: 'IO'; }
+  pre.src-J:before { content: 'J'; }
+  pre.src-makefile:before { content: 'Makefile'; }
+  pre.src-maxima:before { content: 'Maxima'; }
+  pre.src-perl:before { content: 'Perl'; }
+  pre.src-picolisp:before { content: 'Pico Lisp'; }
+  pre.src-scala:before { content: 'Scala'; }
+  pre.src-shell:before { content: 'Shell Script'; }
+  pre.src-ebnf2ps:before { content: 'ebfn2ps'; }
+  /* additional language identifiers per "defun org-babel-execute"
+       in ob-*.el */
+  pre.src-cpp:before  { content: 'C++'; }
+  pre.src-abc:before  { content: 'ABC'; }
+  pre.src-coq:before  { content: 'Coq'; }
+  pre.src-groovy:before  { content: 'Groovy'; }
+  /* additional language identifiers from org-babel-shell-names in
+     ob-shell.el: ob-shell is the only babel language using a lambda to put
+     the execution function name together. */
+  pre.src-bash:before  { content: 'bash'; }
+  pre.src-csh:before  { content: 'csh'; }
+  pre.src-ash:before  { content: 'ash'; }
+  pre.src-dash:before  { content: 'dash'; }
+  pre.src-ksh:before  { content: 'ksh'; }
+  pre.src-mksh:before  { content: 'mksh'; }
+  pre.src-posh:before  { content: 'posh'; }
+  /* Additional Emacs modes also supported by the LaTeX listings package */
+  pre.src-ada:before { content: 'Ada'; }
+  pre.src-asm:before { content: 'Assembler'; }
+  pre.src-caml:before { content: 'Caml'; }
+  pre.src-delphi:before { content: 'Delphi'; }
+  pre.src-html:before { content: 'HTML'; }
+  pre.src-idl:before { content: 'IDL'; }
+  pre.src-mercury:before { content: 'Mercury'; }
+  pre.src-metapost:before { content: 'MetaPost'; }
+  pre.src-modula-2:before { content: 'Modula-2'; }
+  pre.src-pascal:before { content: 'Pascal'; }
+  pre.src-ps:before { content: 'PostScript'; }
+  pre.src-prolog:before { content: 'Prolog'; }
+  pre.src-simula:before { content: 'Simula'; }
+  pre.src-tcl:before { content: 'tcl'; }
+  pre.src-tex:before { content: 'TeX'; }
+  pre.src-plain-tex:before { content: 'Plain TeX'; }
+  pre.src-verilog:before { content: 'Verilog'; }
+  pre.src-vhdl:before { content: 'VHDL'; }
+  pre.src-xml:before { content: 'XML'; }
+  pre.src-nxml:before { content: 'XML'; }
+  /* add a generic configuration mode; LaTeX export needs an additional
+     (add-to-list 'org-latex-listings-langs '(conf " ")) in .emacs */
+  pre.src-conf:before { content: 'Configuration File'; }
+
+  table { border-collapse:collapse; }
+  caption.t-above { caption-side: top; }
+  caption.t-bottom { caption-side: bottom; }
+  td, th { vertical-align:top;  }
+  th.org-right  { text-align: center;  }
+  th.org-left   { text-align: center;   }
+  th.org-center { text-align: center; }
+  td.org-right  { text-align: right;  }
+  td.org-left   { text-align: left;   }
+  td.org-center { text-align: center; }
+  dt { font-weight: bold; }
+  .footpara { display: inline; }
+  .footdef  { margin-bottom: 1em; }
+  .figure { padding: 1em; }
+  .figure p { text-align: center; }
+  .equation-container {
+    display: table;
+    text-align: center;
+    width: 100%;
+  }
+  .equation {
+    vertical-align: middle;
+  }
+  .equation-label {
+    display: table-cell;
+    text-align: right;
+    vertical-align: middle;
+  }
+  .inlinetask {
+    padding: 10px;
+    border: 2px solid gray;
+    margin: 10px;
+    background: #ffffcc;
+  }
+  #org-div-home-and-up
+   { text-align: right; font-size: 70%; white-space: nowrap; }
+  textarea { overflow-x: auto; }
+  .linenr { font-size: smaller }
+  .code-highlighted { background-color: #ffff00; }
+  .org-info-js_info-navigation { border-style: none; }
+  #org-info-js_console-label
+    { font-size: 10px; font-weight: bold; white-space: nowrap; }
+  .org-info-js_search-highlight
+    { background-color: #ffff00; color: #000000; font-weight: bold; }
+  .org-svg { }
+</style>
+<link rel="stylesheet" title="Standard" href="trexio.css" type="text/css" />
+
+<script src="org-info.js">
+// @license magnet:?xt=urn:btih:1f739d935676111cfff4b4693e3816e664797050&amp;dn=gpl-3.0.txt GPL-v3-or-Later
+// @license-end
+</script>
+
+<script>
+// @license magnet:?xt=urn:btih:1f739d935676111cfff4b4693e3816e664797050&amp;dn=gpl-3.0.txt GPL-v3-or-Later
+org_html_manager.set("TOC_DEPTH", "4");
+org_html_manager.set("LINK_HOME", "index.html");
+org_html_manager.set("LINK_UP", "");
+org_html_manager.set("LOCAL_TOC", "1");
+org_html_manager.set("VIEW_BUTTONS", "0");
+org_html_manager.set("MOUSE_HINT", "underline");
+org_html_manager.set("FIXED_TOC", "0");
+org_html_manager.set("TOC", "0");
+org_html_manager.set("VIEW", "info");
+org_html_manager.setup();  // activate after the parameters are set
+// @license-end
+</script>
+<script>
+  window.MathJax = {
+    tex: {
+      ams: {
+        multlineWidth: '85%'
+      },
+      tags: 'ams',
+      tagSide: 'right',
+      tagIndent: '.8em'
+    },
+    chtml: {
+      scale: 1.0,
+      displayAlign: 'center',
+      displayIndent: '0em'
+    },
+    svg: {
+      scale: 1.0,
+      displayAlign: 'center',
+      displayIndent: '0em'
+    },
+    output: {
+      font: 'mathjax-modern',
+      displayOverflow: 'overflow'
+    }
+  };
+</script>
+
+<script
+  id="MathJax-script"
+  async
+  src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js">
+</script>
+</head>
+<body>
+<div id="org-div-home-and-up">
+ <a accesskey="h" href=""> UP </a>
+ |
+ <a accesskey="H" href="index.html"> HOME </a>
+</div><div id="content" class="content">
+<h1 class="title">Examples in C</h1>
+<div id="table-of-contents" role="doc-toc">
+<h2>Table of Contents</h2>
+<div id="text-table-of-contents" role="doc-toc">
+<ul>
+<li><a href="#org5fb3210">1. Writing nuclear coordinates</a></li>
+<li><a href="#org5c6020e">2. Reading a TREXIO file</a></li>
+<li><a href="#org55e72cb">3. Accessing sparse quantities (integrals)</a></li>
+</ul>
+</div>
+</div>
+<p>
+TREXIO is a C library, so the C interface is the reference one: the
+Fortran and Python bindings are thin layers on top of it. The examples
+on this page write a TREXIO file, read it back, and compute an energy
+from the sparse two-electron integrals it contains. The same examples
+in the other languages are listed in <a href="./examples.html">Examples</a>.
+</p>
+<div id="outline-container-org5fb3210" class="outline-2">
+<h2 id="org5fb3210"><span class="section-number-2">1.</span> Writing nuclear coordinates</h2>
+<div class="outline-text-2" id="text-1">
+<p>
+This example demonstrates how to write the nuclear coordinates of a
+water molecule to a file using TREXIO. It covers the basic steps
+involved in opening a file, writing data, and closing it, as well as
+the necessary TREXIO functions to perform these actions.
+</p>
+
+<div class="org-src-container">
+<pre class="src src-c"><span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;stdio.h&gt;</span>
+<span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;trexio.h&gt;</span>
+
+<span style="color: #228b22;">int</span> <span style="color: #0000ff;">main</span>() {
+  <span style="color: #228b22;">int</span> <span style="color: #a0522d;">num</span> = 3;  // <span style="color: #b22222;">Number of atoms
+</span>  <span style="color: #228b22;">double</span> <span style="color: #a0522d;">coord</span>[][3] = {
+    // <span style="color: #b22222;">xyz coordinates in atomic units
+</span>    0.  ,  0.        , -0.24962655,
+    0.  ,  2.70519714,  1.85136466,
+    0.  , -2.70519714,  1.85136466 };
+
+  <span style="color: #228b22;">trexio_exit_code</span> <span style="color: #a0522d;">rc</span>;
+
+  // <span style="color: #b22222;">Open the TREXIO file
+</span>  <span style="color: #228b22;">trexio_t</span>* <span style="color: #a0522d;">f</span> = trexio_open(<span style="color: #8b2252;">"water.trexio"</span>, <span style="color: #8b2252;">'w'</span>, TREXIO_HDF5, &amp;rc);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  // <span style="color: #b22222;">Write the number of nuclei
+</span>  rc = trexio_write_nucleus_num (f, num);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  // <span style="color: #b22222;">Write the nuclear coordinates
+</span>  rc = trexio_write_nucleus_coord (f, &amp;coord[0][0]);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  // <span style="color: #b22222;">Close the TREXIO file
+</span>  rc = trexio_close(f);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+  <span style="color: #a020f0;">return</span> 0;
+}
+</pre>
+</div>
+
+<p>
+Save it as <code>water.c</code> and compile it:
+</p>
+
+<div class="org-src-container">
+<pre class="src src-bash">cc -I$<span style="color: #a0522d;">TREXIO_PREFIX</span>/include -L$<span style="color: #a0522d;">TREXIO_PREFIX</span>/lib water.c -ltrexio -o water
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-org5c6020e" class="outline-2">
+<h2 id="org5c6020e"><span class="section-number-2">2.</span> Reading a TREXIO file</h2>
+<div class="outline-text-2" id="text-2">
+<p>
+This example reopens the <code>water.trexio</code> file written above, reads the
+number of nuclei and the nuclear coordinates back, and prints them.
+The back end is set to <code>TREXIO_AUTO</code>, which lets the library find out
+the format of the file by itself.
+</p>
+
+<div class="org-src-container">
+<pre class="src src-c"><span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;stdio.h&gt;</span>
+<span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;stdint.h&gt;</span>
+<span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;trexio.h&gt;</span>
+
+<span style="color: #228b22;">int</span> <span style="color: #0000ff;">main</span>(<span style="color: #228b22;">void</span>) {
+  <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">nucleus_num</span> = 0;
+  // <span style="color: #b22222;">coord[nucleus][component]: the three components of one nucleus are
+</span>  // <span style="color: #b22222;">contiguous, which is the row-major [nucleus.num, 3] layout of the
+</span>  // <span style="color: #b22222;">specification (the same buffer a Fortran program declares as
+</span>  // <span style="color: #b22222;">coord(3, nucleus_num))
+</span>  <span style="color: #228b22;">double</span> <span style="color: #a0522d;">coord</span>[3][3];
+
+  // <span style="color: #b22222;">Open the file written by the previous example;
+</span>  // <span style="color: #b22222;">TREXIO_AUTO lets the library find out the file format
+</span>  <span style="color: #228b22;">trexio_exit_code</span> <span style="color: #a0522d;">rc</span>;
+  <span style="color: #228b22;">trexio_t</span>* <span style="color: #a0522d;">f</span> = trexio_open(<span style="color: #8b2252;">"water.trexio"</span>, <span style="color: #8b2252;">'r'</span>, TREXIO_AUTO, &amp;rc);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  // <span style="color: #b22222;">Read the number of nuclei
+</span>  rc = trexio_read_nucleus_num (f, &amp;nucleus_num);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  // <span style="color: #b22222;">The number of nuclei is read from the file, which is not trusted:
+</span>  // <span style="color: #b22222;">the library returns what the file holds, and this example sizes a
+</span>  // <span style="color: #b22222;">fixed coord[3][3] array.
+</span>  <span style="color: #a020f0;">if</span> (nucleus_num &lt; 1 || nucleus_num &gt; 3) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: nucleus_num = %d is out of range (1..3)\n"</span>,
+            (<span style="color: #228b22;">int</span>) nucleus_num);
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  // <span style="color: #b22222;">Read the nuclear coordinates
+</span>  rc = trexio_read_nucleus_coord (f, &amp;coord[0][0]);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  // <span style="color: #b22222;">Close the TREXIO file
+</span>  rc = trexio_close(f);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: %s\n"</span>, trexio_string_of_error(rc));
+    <span style="color: #a020f0;">return</span> -1;
+  }
+
+  printf(<span style="color: #8b2252;">"Number of nuclei: %d\n"</span>, (<span style="color: #228b22;">int</span>) nucleus_num);
+  <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">int</span> <span style="color: #a0522d;">i</span> = 0; i &lt; nucleus_num; ++i) {
+    printf(<span style="color: #8b2252;">"%12.8f %12.8f %12.8f\n"</span>,
+           coord[i][0], coord[i][1], coord[i][2]);
+  }
+  <span style="color: #a020f0;">return</span> 0;
+}
+</pre>
+</div>
+
+<p>
+Save it as <code>read_back.c</code> and compile it:
+</p>
+
+<div class="org-src-container">
+<pre class="src src-bash">cc -I$<span style="color: #a0522d;">TREXIO_PREFIX</span>/include -L$<span style="color: #a0522d;">TREXIO_PREFIX</span>/lib read_back.c -ltrexio -o read_back
+</pre>
+</div>
+</div>
+</div>
+<div id="outline-container-org55e72cb" class="outline-2">
+<h2 id="org55e72cb"><span class="section-number-2">3.</span> Accessing sparse quantities (integrals)</h2>
+<div class="outline-text-2" id="text-3">
+<p>
+This example computes the energy
+</p>
+
+<p>
+\[
+  E = E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle j | h | i \rangle\,
+  +\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle k l | i j
+  \rangle\; \textrm{ with } \; 0 < i,j,k,l \le n
+  \]
+</p>
+
+<p>
+from the number of molecular orbitals \(n\), the nuclear repulsion
+energy, the one-body reduced density matrix, the core Hamiltonian
+integrals, the two-body reduced density matrix and the electron
+repulsion integrals stored in a TREXIO file. The integrals are read
+by blocks of <code>BUFSIZE</code> elements into a buffer, with 0-based indices
+and no external library; the Fortran page shows the same program with
+BLAS and OpenMP. The file is not trusted: the example refuses one
+whose sparse indices fall outside \([0,n)\), and caps \(n\) at
+<code>MAX_MO_NUM</code> because it materialises two dense \(n^4\) arrays (the
+Fortran and Python pages materialise them too, so the cap belongs to
+the example, not to TREXIO). Both terms are full sums of products, so
+the column-major order in which TREXIO stores the two-index datasets
+never has to be untangled: each product pairs elements read with the
+same layout.
+</p>
+
+<div class="org-src-container">
+<pre class="src src-c"><span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;stdio.h&gt;</span>
+<span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;stdlib.h&gt;</span>
+<span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;stdint.h&gt;</span>
+<span style="color: #483d8b;">#include</span> <span style="color: #8b2252;">&lt;trexio.h&gt;</span>
+
+// <span style="color: #b22222;">Number of sparse integrals read by each call
+</span><span style="color: #483d8b;">#define</span> <span style="color: #a0522d;">BUFSIZE</span> 100000
+
+// <span style="color: #b22222;">Largest number of orbitals this example handles. It keeps two dense
+</span>// <span style="color: #b22222;">n^4 arrays: at n = 50 each one holds 50^4 = 6.25e6 doubles = 50 MB,
+</span>// <span style="color: #b22222;">and the contraction is O(n^4). Raise it if you have the memory.
+</span><span style="color: #483d8b;">#define</span> <span style="color: #a0522d;">MAX_MO_NUM</span> 50
+
+// <span style="color: #b22222;">Offset of the element (i,j,k,l) in a dense (n,n,n,n) array. The
+</span>// <span style="color: #b22222;">layout is the caller's choice, and this one is row-major (last index
+</span>// <span style="color: #b22222;">running fastest); what matters is that G and W use the same layout,
+</span>// <span style="color: #b22222;">so that the product below pairs the same integrals.
+</span><span style="color: #a020f0;">static</span> <span style="color: #228b22;">size_t</span> <span style="color: #0000ff;">idx4</span>(<span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">i</span>, <span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">j</span>, <span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">k</span>,
+                   <span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">l</span>, <span style="color: #a020f0;">const</span> <span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">n</span>) {
+  <span style="color: #a020f0;">return</span> (((<span style="color: #228b22;">size_t</span>) i * n + (<span style="color: #228b22;">size_t</span>) j) * n + (<span style="color: #228b22;">size_t</span>) k) * n + (<span style="color: #228b22;">size_t</span>) l;
+}
+
+// <span style="color: #b22222;">The indices of a sparse element are returned as stored in the file, so
+</span>// <span style="color: #b22222;">they have to be checked against mo_num before indexing a dense array.
+</span><span style="color: #a020f0;">static</span> <span style="color: #228b22;">int</span> <span style="color: #0000ff;">index_ok</span>(<span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span>* <span style="color: #a0522d;">index</span>, <span style="color: #a020f0;">const</span> <span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">n</span>) {
+  <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">int</span> <span style="color: #a0522d;">a</span> = 0; a &lt; 4; ++a) {
+    <span style="color: #a020f0;">if</span> (index[a] &lt; 0 || (<span style="color: #228b22;">size_t</span>) index[a] &gt;= n) <span style="color: #a020f0;">return</span> 0;
+  }
+  <span style="color: #a020f0;">return</span> 1;
+}
+
+<span style="color: #a020f0;">static</span> <span style="color: #228b22;">void</span> <span style="color: #0000ff;">error</span>(<span style="color: #228b22;">trexio_exit_code</span> <span style="color: #a0522d;">rc</span>, <span style="color: #a020f0;">const</span> <span style="color: #228b22;">char</span>* <span style="color: #a0522d;">message</span>) {
+  fprintf(stderr, <span style="color: #8b2252;">"Error %s: %s\n"</span>, message, trexio_string_of_error(rc));
+  exit(EXIT_FAILURE);
+}
+
+<span style="color: #228b22;">int</span> <span style="color: #0000ff;">main</span>(<span style="color: #228b22;">int</span> <span style="color: #a0522d;">argc</span>, <span style="color: #228b22;">char</span>* <span style="color: #a0522d;">argv</span>[]) {
+  <span style="color: #a020f0;">if</span> (argc != 2) {
+    fprintf(stderr, <span style="color: #8b2252;">"Usage: %s file\n"</span>, argv[0]);
+    <span style="color: #a020f0;">return</span> EXIT_FAILURE;
+  }
+
+  // <span style="color: #b22222;">Open the TREXIO file
+</span>  <span style="color: #228b22;">trexio_exit_code</span> <span style="color: #a0522d;">rc</span>;
+  <span style="color: #228b22;">trexio_t</span>* <span style="color: #a0522d;">f</span> = trexio_open(argv[1], <span style="color: #8b2252;">'r'</span>, TREXIO_AUTO, &amp;rc);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) error(rc, <span style="color: #8b2252;">"opening the TREXIO file"</span>);
+
+  // <span style="color: #b22222;">Read the nuclear repulsion energy
+</span>  <span style="color: #228b22;">double</span> <span style="color: #a0522d;">e_nn</span> = 0.0;
+  rc = trexio_read_nucleus_repulsion(f, &amp;e_nn);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) error(rc, <span style="color: #8b2252;">"reading nucleus_repulsion"</span>);
+
+  // <span style="color: #b22222;">Read the number of molecular orbitals
+</span>  <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">mo_num</span> = 0;
+  rc = trexio_read_mo_num(f, &amp;mo_num);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) error(rc, <span style="color: #8b2252;">"reading mo_num"</span>);
+
+  // <span style="color: #b22222;">This example materialises the dense n^4 arrays, so the dimension
+</span>  // <span style="color: #b22222;">read from the file is checked before it sizes an allocation.
+</span>  <span style="color: #a020f0;">if</span> (mo_num &lt; 1 || mo_num &gt; MAX_MO_NUM) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: mo_num = %d is out of range (1..%d)\n"</span>,
+            (<span style="color: #228b22;">int</span>) mo_num, MAX_MO_NUM);
+    <span style="color: #a020f0;">return</span> EXIT_FAILURE;
+  }
+
+  // <span style="color: #b22222;">Every quantity the program needs is checked before anything is
+</span>  // <span style="color: #b22222;">allocated, so that a missing one does not leak the buffers.
+</span>  <span style="color: #a020f0;">if</span> (trexio_has_mo_1e_int_core_hamiltonian(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: no core hamiltonian in the file\n"</span>);
+    <span style="color: #a020f0;">return</span> EXIT_FAILURE;
+  }
+  <span style="color: #a020f0;">if</span> (trexio_has_rdm_1e(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: no 1e RDM in the file\n"</span>);
+    <span style="color: #a020f0;">return</span> EXIT_FAILURE;
+  }
+  <span style="color: #a020f0;">if</span> (trexio_has_mo_2e_int_eri(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: no electron repulsion integrals in the file\n"</span>);
+    <span style="color: #a020f0;">return</span> EXIT_FAILURE;
+  }
+  <span style="color: #a020f0;">if</span> (trexio_has_rdm_2e(f) != TREXIO_SUCCESS) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: no two-body density matrix in the file\n"</span>);
+    <span style="color: #a020f0;">return</span> EXIT_FAILURE;
+  }
+
+  <span style="color: #a020f0;">const</span> <span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">n</span>  = (<span style="color: #228b22;">size_t</span>) mo_num;
+  <span style="color: #a020f0;">const</span> <span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">n2</span> = n * n;
+
+  // <span style="color: #b22222;">Dense one- and two-electron arrays, zeroed
+</span>  <span style="color: #228b22;">double</span>* <span style="color: #a0522d;">h0</span> = (<span style="color: #228b22;">double</span>*)  calloc(n2, <span style="color: #a020f0;">sizeof</span>(<span style="color: #228b22;">double</span>));
+  <span style="color: #228b22;">double</span>* <span style="color: #a0522d;">d</span>  = (<span style="color: #228b22;">double</span>*)  calloc(n2, <span style="color: #a020f0;">sizeof</span>(<span style="color: #228b22;">double</span>));
+  <span style="color: #228b22;">double</span>* <span style="color: #a0522d;">w</span>  = (<span style="color: #228b22;">double</span>*)  calloc(n2 * n2, <span style="color: #a020f0;">sizeof</span>(<span style="color: #228b22;">double</span>));
+  <span style="color: #228b22;">double</span>* <span style="color: #a0522d;">g</span>  = (<span style="color: #228b22;">double</span>*)  calloc(n2 * n2, <span style="color: #a020f0;">sizeof</span>(<span style="color: #228b22;">double</span>));
+
+  // <span style="color: #b22222;">Sparse quantities are read by blocks of BUFSIZE integrals
+</span>  <span style="color: #228b22;">int32_t</span>* <span style="color: #a0522d;">index</span> = (<span style="color: #228b22;">int32_t</span>*) malloc(4 * BUFSIZE * <span style="color: #a020f0;">sizeof</span>(int32_t));
+  <span style="color: #228b22;">double</span>*  <span style="color: #a0522d;">value</span> = (<span style="color: #228b22;">double</span>*)  malloc(BUFSIZE * <span style="color: #a020f0;">sizeof</span>(<span style="color: #228b22;">double</span>));
+  <span style="color: #a020f0;">if</span> (h0 == <span style="color: #008b8b;">NULL</span> || d == <span style="color: #008b8b;">NULL</span> || w == <span style="color: #008b8b;">NULL</span> || g == <span style="color: #008b8b;">NULL</span> ||
+      index == <span style="color: #008b8b;">NULL</span> || value == <span style="color: #008b8b;">NULL</span>) {
+    fprintf(stderr, <span style="color: #8b2252;">"Error: allocation failed\n"</span>);
+    exit(EXIT_FAILURE);
+  }
+
+  // <span style="color: #b22222;">Read the core Hamiltonian
+</span>  rc = trexio_read_mo_1e_int_core_hamiltonian(f, h0);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) error(rc, <span style="color: #8b2252;">"reading mo_1e_int_core_hamiltonian"</span>);
+
+  // <span style="color: #b22222;">Read the one-body reduced density matrix
+</span>  rc = trexio_read_rdm_1e(f, d);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) error(rc, <span style="color: #8b2252;">"reading rdm_1e"</span>);
+
+  // <span style="color: #b22222;">Electron repulsion integrals: each call fills at most BUFSIZE
+</span>  // <span style="color: #b22222;">quadruplets (i,j,k,l) and their values, and sets icount to the
+</span>  // <span style="color: #b22222;">number actually read. The last call returns TREXIO_END.
+</span>  <span style="color: #228b22;">int64_t</span> <span style="color: #a0522d;">offset</span> = 0;
+  <span style="color: #228b22;">int64_t</span> <span style="color: #a0522d;">icount</span> = BUFSIZE;
+  <span style="color: #a020f0;">while</span> (icount == BUFSIZE) {
+    rc = trexio_read_mo_2e_int_eri(f, offset, &amp;icount, index, value);
+    <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS &amp;&amp; rc != TREXIO_END)
+      error(rc, <span style="color: #8b2252;">"reading mo_2e_int_eri"</span>);
+    offset += icount;
+    <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">int64_t</span> <span style="color: #a0522d;">m</span> = 0; m &lt; icount; ++m) {
+      <span style="color: #a020f0;">if</span> (!index_ok(&amp;index[4*m], n)) {
+        fprintf(stderr, <span style="color: #8b2252;">"Error: sparse index outside the orbital range\n"</span>);
+        exit(EXIT_FAILURE);
+      }
+      <span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">i</span> = index[4*m+0];
+      <span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">j</span> = index[4*m+1];
+      <span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">k</span> = index[4*m+2];
+      <span style="color: #a020f0;">const</span> <span style="color: #228b22;">int32_t</span> <span style="color: #a0522d;">l</span> = index[4*m+3];
+      // <span style="color: #b22222;">The eight permutations of (i,j,k,l) have the same value
+</span>      w[idx4(i,j,k,l,n)] = value[m];
+      w[idx4(k,j,i,l,n)] = value[m];
+      w[idx4(i,l,k,j,n)] = value[m];
+      w[idx4(k,l,i,j,n)] = value[m];
+      w[idx4(j,i,l,k,n)] = value[m];
+      w[idx4(j,k,l,i,n)] = value[m];
+      w[idx4(l,i,j,k,n)] = value[m];
+      w[idx4(l,k,j,i,n)] = value[m];
+    }
+  }
+
+  // <span style="color: #b22222;">Two-body reduced density matrix
+</span>  offset = 0;
+  icount = BUFSIZE;
+  <span style="color: #a020f0;">while</span> (icount == BUFSIZE) {
+    rc = trexio_read_rdm_2e(f, offset, &amp;icount, index, value);
+    <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS &amp;&amp; rc != TREXIO_END)
+      error(rc, <span style="color: #8b2252;">"reading rdm_2e"</span>);
+    offset += icount;
+    <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">int64_t</span> <span style="color: #a0522d;">m</span> = 0; m &lt; icount; ++m) {
+      <span style="color: #a020f0;">if</span> (!index_ok(&amp;index[4*m], n)) {
+        fprintf(stderr, <span style="color: #8b2252;">"Error: sparse index outside the orbital range\n"</span>);
+        exit(EXIT_FAILURE);
+      }
+      g[idx4(index[4*m+0], index[4*m+1], index[4*m+2], index[4*m+3], n)]
+        = value[m];
+    }
+  }
+
+  rc = trexio_close(f);
+  <span style="color: #a020f0;">if</span> (rc != TREXIO_SUCCESS) error(rc, <span style="color: #8b2252;">"closing the TREXIO file"</span>);
+
+  // <span style="color: #b22222;">E = E_nn + sum_ij D_ij h0_ij + 1/2 sum_ijkl G_ijkl W_ijkl,
+</span>  // <span style="color: #b22222;">accumulated in the same groups as the Fortran example
+</span>  <span style="color: #228b22;">double</span> <span style="color: #a0522d;">e</span> = 0.0;
+  <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">l</span> = 0; l &lt; n; ++l) {
+    <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">i</span> = 0; i &lt; n; ++i) {
+      e += d[i*n + l] * h0[i*n + l];
+    }
+    <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">k</span> = 0; k &lt; n; ++k) {
+      <span style="color: #228b22;">double</span> <span style="color: #a0522d;">column</span> = 0.0;
+      <span style="color: #a020f0;">for</span> (<span style="color: #228b22;">size_t</span> <span style="color: #a0522d;">ij</span> = 0; ij &lt; n2; ++ij) {
+        column += g[ij*n2 + k*n + l] * w[ij*n2 + k*n + l];
+      }
+      e += 0.5 * column;
+    }
+  }
+  e += e_nn;
+
+  printf(<span style="color: #8b2252;">"Energy: %.15f\n"</span>, e);
+
+  free(h0);
+  free(d);
+  free(w);
+  free(g);
+  free(index);
+  free(value);
+  <span style="color: #a020f0;">return</span> EXIT_SUCCESS;
+}
+</pre>
+</div>
+
+<p>
+Save it as <code>print_energy.c</code> and compile it:
+</p>
+
+<div class="org-src-container">
+<pre class="src src-bash">cc -I$<span style="color: #a0522d;">TREXIO_PREFIX</span>/include -L$<span style="color: #a0522d;">TREXIO_PREFIX</span>/lib print_energy.c -ltrexio -o print_energy
+</pre>
+</div>
+
+<p>
+The file name is the first command-line argument, as in the Fortran
+and Python versions.
+</p>
+</div>
+</div>
+</div>
+<div id="postamble" class="status">
+<p class="author">Author: TREX-CoE</p>
+<p class="date">Created: 2026-12-15 Tue 09:05</p>
+<p class="validation"><a href="https://validator.w3.org/check?uri=referer">Validate</a></p>
+</div>
+</body>
+</html>
