@@ -249,6 +249,9 @@ subroutine test_write(file_name, back_end)
   if (trexio_has_ao_num(trex_file) == TREXIO_HAS_NOT) then
     rc = trexio_write_ao_num(trex_file, ao_num)
     call trexio_assert(rc, TREXIO_SUCCESS, 'SUCCESS WRITE AO NUM')
+    ! a basis group must state whether its functions are cartesian
+    rc = trexio_write_ao_cartesian(trex_file, 1)
+    call trexio_assert(rc, TREXIO_SUCCESS, 'SUCCESS WRITE AO CARTESIAN')
   endif
   ! write mo_num which will be used to determine the optimal size of the determinants bit fields
   if (trexio_has_mo_num(trex_file) == TREXIO_HAS_NOT) then
