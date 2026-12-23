@@ -30,6 +30,13 @@ Unreleased
   call and competing writers are still the caller's business;
   `trexio_set_state` and `trexio_set_one_based` must be called before the
   handle is shared, and `trexio_close` only once no other thread uses it.
+- A TREXIO text file is now recognised by the `metadata.txt` file in its
+  directory, so TREXIO_AUTO no longer adopts an unrelated directory in any mode
+  and trexio_inquire and trexio_cp no longer report one as a TREXIO file; an
+  explicit TREXIO_TEXT 'r' open of a directory without `metadata.txt` now
+  returns TREXIO_FILE_ERROR without writing a .lock file, while TREXIO_TEXT
+  'w' and 'u' still adopt an existing directory and trexio_cp refuses any
+  existing destination (#370)
 
 2.6.1
 -----

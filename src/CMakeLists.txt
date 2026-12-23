@@ -3,13 +3,42 @@
 include(GNUInstallDirs)
 
 # Set a list of TREXIO source and header files that are always compiled.
+#
+# The generated library is one translation unit per data category instead of
+# four large files, so that the compiler can work on them in parallel. The names
+# below are the unit table of src/templates_<backend>/build.sh; every unit starts
+# on the prologue of its backend (trexio_front_prologue.h for the front end,
+# prefix_<backend>.c for the others), which is why that header is listed here.
 set(TREXIO_SOURCES
 	"${CMAKE_CURRENT_SOURCE_DIR}/trexio.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_attr.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_determinant.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_dset_data_read_32.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_dset_data_read_64.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_dset_data_write_32.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_dset_data_write_64.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_dset_sparse.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_dset_str.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_has.c"
 	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text_attr.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text_dset_data_read.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text_dset_data_write.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text_dset_sparse.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text_dset_str.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text_group.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text_read_group.c"
 	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_memory.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_memory_attr.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_memory_dset_data_read.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_memory_dset_data_write.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_memory_dset_sparse.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_memory_dset_str.c"
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_memory_group.c"
 	)
 set(TREXIO_PUBLIC_HEADERS "${PROJECT_SOURCE_DIR}/include/trexio.h")
 set(TREXIO_PRIVATE_HEADERS
+	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_front_prologue.h"
 	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_s.h"
 	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_private.h"
 	"${CMAKE_CURRENT_SOURCE_DIR}/trexio_text.h"
@@ -50,7 +79,16 @@ target_link_libraries(trexio PRIVATE Threads::Threads)
 
 # ============= CONFIGURE HDF5 ==============
 if(TREXIO_USE_HDF5)
-  list(APPEND TREXIO_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5.c)
+  list(APPEND TREXIO_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5_attr.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5_determinant.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5_dset_sparse.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5_dset_str.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5_group.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5_read_dset_data.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5_write_dset_data.c"
+    )
   list(APPEND TREXIO_PRIVATE_HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/trexio_hdf5.h)
   target_compile_definitions(trexio PRIVATE HAVE_HDF5)
   target_link_libraries(trexio PRIVATE HDF5::HDF5)

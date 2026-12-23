@@ -1,0 +1,294 @@
+#+TITLE: Examples in Python
+#+STARTUP: latexpreview
+#+SETUPFILE: ./theme.setup
+
+  This page contains the Python examples, which use the ~trexio~ module
+  of the TREXIO Python binding: writing the water coordinates, reading
+  the sparse integrals and computing the energy, and reordering basis
+  functions into TREXIO order. The examples in the other languages are
+  listed in [[./examples.html][Examples]].
+
+* Writing nuclear coordinates
+
+  This example demonstrates how to write the nuclear coordinates of a
+  water molecule to a file using TREXIO. It covers the basic steps
+  involved in opening a file, writing data, and closing it, as well as
+  the necessary TREXIO functions to perform these actions.
+
+   This code uses the TREXIO Python binding to create a new TREXIO file named
+   =water.trexio=, and write the nuclear coordinates of a water molecule.
+
+   The ~coord~ variable is a list of three lists, each containing the x, y,
+   and z coordinates of the water molecule's nuclei.
+
+   The ~with~ statement is used to ensure the file is properly closed after
+   the write is complete.
+
+   The ~trexio.write_nucleus_num~ function is used to write the number of
+   nuclei in the system.
+
+   The ~trexio.write_nucleus_coord~ function is used to write the nuclear
+   coordinates of the system.
+
+   #+begin_src python
+import trexio
+coord = [    # xyz coordinates in atomic units
+    [0. , 0., -0.24962655],
+    [0. , 2.70519714, 1.85136466],
+    [0. , -2.70519714, 1.85136466]
+]
+# The Python API calls can raise `trexio.Error`
+# exceptions to be handled via try/except clauses
+# in the user application
+with trexio.File("water.trexio", 'w',
+                 back_end=trexio.TREXIO_HDF5) as f:
+    trexio.write_nucleus_num(f, len(coord))
+    trexio.write_nucleus_coord(f, coord)
+    
+   #+end_src
+
+* Accessing sparse quantities (integrals)
+  :PROPERTIES:
+  :header-args:    :tangle  print_energy.py
+  :END:
+
+  #+begin_src python
+import sys
+import trexio
+import numpy as np
+
+BUFSIZE = 100000
+  #+end_src
+
+   This program computes the energy as:
+
+   \[
+   E = E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle j | h | i \rangle\,
+   +\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle k l | i j
+   \rangle\; \textrm{ with } \; 0 < i,j,k,l \le n
+   \]
+   One needs to read from the TREXIO file:
+
+   - $n$ :: The number of molecular orbitals
+   - $E_{\text{NN}}$ :: The nuclear repulsion energy
+   - $\gamma_{ij}$ :: The one-body reduced density matrix
+   - $\langle j |h| i \rangle$ :: The one-electron Hamiltonian integrals
+   - $\Gamma_{ijkl}$ :: The two-body reduced density matrix
+   - $\langle k l  | i j \rangle$ :: The electron repulsion integrals
+
+** Obtain the name of the TREXIO file from the command line, and open it for reading
+
+    #+begin_src python
+filename = sys.argv[1]
+f = trexio.File(filename, 'r', trexio.TREXIO_AUTO)
+    #+end_src
+
+** Read the nuclear repulsion energy
+
+    #+begin_src python
+E_nn = trexio.read_nucleus_repulsion(f)
+    #+end_src
+
+** Read the number of molecular orbitals
+
+    #+begin_src python
+n = trexio.read_mo_num(f)
+    #+end_src
+
+** Read one-electron quantities
+
+    #+begin_src python
+if not trexio.has_mo_1e_int_core_hamiltonian(f):
+  print("No core hamiltonian in file")
+  sys.exit(-1)
+  
+h0 = trexio.read_mo_1e_int_core_hamiltonian(f)
+
+if not trexio.has_rdm_1e(f):
+  print("No 1e RDM in file")
+  sys.exit(-1)
+  
+D = trexio.read_rdm_1e(f)
+    #+end_src
+
+** Read two-electron quantities
+
+*** Electron repulsion integrals
+
+     #+begin_src python
+if not trexio.has_mo_2e_int_eri(f):
+  print("No electron repulsion integrals in file")
+  sys.exit(-1)
+
+size_max = trexio.read_mo_2e_int_eri_size(f)
+
+offset = 0
+icount = BUFSIZE
+feof = False
+W = np.zeros( (n,n,n,n) )
+while not feof:
+  buffer_index, buffer_values, icount, feof = trexio.read_mo_2e_int_eri(f, offset, icount)
+  offset += icount
+  for m in range(icount):
+    i, j, k, l = buffer_index[m]
+    W[i,j,k,l] = buffer_values[m]
+    W[k,j,i,l] = buffer_values[m]
+    W[i,l,k,j] = buffer_values[m]
+    W[k,l,i,j] = buffer_values[m]
+    W[j,i,l,k] = buffer_values[m]
+    W[j,k,l,i] = buffer_values[m]
+    W[l,i,j,k] = buffer_values[m]
+    W[l,k,j,i] = buffer_values[m]
+     #+end_src
+
+*** Reduced density matrix
+
+     #+begin_src python
+if not trexio.has_rdm_2e(f):
+  print("No two-body density matrix in file")
+
+offset = 0
+icount = BUFSIZE
+feof = False
+G = np.zeros( (n,n,n,n) )
+while not feof:
+  buffer_index, buffer_values, icount, feof = trexio.read_rdm_2e(f, offset, icount)
+  offset += icount
+  for m in range(icount):
+    i, j, k, l = buffer_index[m]
+    G[i,j,k,l] = buffer_values[m]
+
+     #+end_src
+
+** Compute the energy
+
+    When the orbitals are real, we can use
+   \begin{eqnarray*}
+   E &=& E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle j | h | i \rangle\,
+   +\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle k l | i j
+   \rangle \\
+     &=& E_{\text{NN}} + \sum_{ij} \gamma_{ij}\, \langle i | h | j \rangle\,
+   +\, \frac{1}{2} \sum_{ijkl} \Gamma_{ijkl}\, \langle i j | k l
+   \rangle \\
+   \end{eqnarray*}
+
+    #+begin_src python
+G = np.reshape(G, (n*n, n*n) )
+W = np.reshape(W, (n*n, n*n) )
+E = E_nn
+E += 0.5*sum( [ np.dot(G[:,l], W[:,l]) for l in range(n*n) ] )
+E += sum( [ np.dot(D[:,l], h0[:,l]) for l in range(n) ] )
+
+print (f"Energy: {E}")
+    #+end_src
+
+* Reordering basis functions
+
+Here is a simple recipe to reorder your atomic orbitals in TREXIO
+ordering, and to apply this re-ordering to your MOs.
+
+** Cartesian AOs
+
+1. Specify the ordering used by your software in a list, for each angular momentum.
+   Here is a simple example for Molden ordering.
+
+   #+begin_src python :results output :exports both
+conv = [ [ 's' ],
+         ['x', 'y', 'z'],
+         ['xx', 'yy', 'zz', 'xy', 'xz', 'yz'],
+         ['xxx', 'yyy', 'zzz', 'xyy', 'xxy', 'xxz', 'xzz', 'yzz', 'yyz', 'xyz'],
+         ['xxxx', 'yyyy', 'zzzz', 'xxxy', 'xxxz', 'xyyy', 'yyyz', 'xzzz', 'yzzz', 'xxyy', 'xxzz', 'yyzz', 'xxyz', 'xyyz', 'xyzz'] ]
+   #+end_src
+
+   =conv[l]= returns the ordering for angular momentum =l=.
+
+2. Iterate over the shells, and append the corresponding predefined lists
+
+   #+begin_src python :results output :exports both
+ao = []
+for l in shell_ang_mom:
+       ao.append(conv[l])
+   #+end_src
+
+3. For each shell, assign a numerical index to each AO, then reorder them lexicographically
+
+   #+begin_src python :results output :exports both
+ao_ordering = []
+j = 0
+for k,l in enumerate(ao):
+      accu = [ (x, i+j) for i,x in enumerate(l) ]
+      accu.sort()
+      ao_ordering += accu
+      j += len(l)
+ao_ordering = [ i for (_,i) in ao_ordering ]
+   #+end_src
+
+** Spherical AOs
+
+  For spherical AOs, you can adopt a similar approach as for Cartesian AOs,
+  but you will need to define a function that generates a string to
+  ensure lexicographic sorting functions correctly.
+
+1. Specify the ordering used by your software in a list, for each angular momentum.
+   Here is a simple example for Molden ordering.
+
+   #+begin_src python :results output :exports both
+conv = [ ['s'],
+         ['p+1', 'p-1', 'p+0'],
+         ['d+0', 'd+1', 'd-1', 'd+2', 'd-2'],
+         ['f+0', 'f+1', 'f-1', 'f+2', 'f-2', 'f+3', 'f-3'],
+         ['g+0', 'g+1', 'g-1', 'g+2', 'g-2', 'g+3', 'g-3', 'g+4', 'g-4'] ]
+   #+end_src
+
+2. Iterate over the shells, and append the corresponding predefined lists
+
+   #+begin_src python :results output :exports both
+ao = []
+for l in shell_ang_mom:
+       ao.append(conv[l])
+   #+end_src
+
+3. Create a sorting function
+
+   #+begin_src python :results output :exports both
+def f_sort(x):
+    if len(x) == 1:
+        return 0          # an s shell has no m label
+    m = int(x[1:])
+    if m>=0:
+        return 2*m
+    else:
+        return -2*m+1
+#+end_src
+
+4. For each shell, assign a numerical index to each AO, then reorder them lexicographically
+
+   #+begin_src python :results output :exports both
+ao_ordering = []
+j = 0
+for k,l in enumerate(ao):
+      accu = [ (f_sort(x), i+j) for i,x in enumerate(l) ]
+      accu.sort()
+      ao_ordering += accu
+      j += len(l)
+
+ao_ordering = [ i for (_,i) in ao_ordering ]
+   #+end_src
+
+** Reordering the MOs
+
+Apply the ordering to each MO, and concatenate them in a 1D array
+to pass it to trexio:
+
+#+begin_src python :results output :exports both
+MoMatrix = []
+for mo in mo_coef:
+      vector = np.zeros(ao_num)
+      for i, x in enumerate(mo):
+         vector[i] = x
+      for i in ao_ordering:
+         MoMatrix.append(vector[i])
+
+trexio.write_mo_coefficient(trexio_file, MoMatrix)
+         
+#+end_src

@@ -5,6 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
 int test_write(const char* file_name, const back_end_t backend);
 int test_read(const char* file_name, const back_end_t backend);
 
@@ -22,11 +26,33 @@ int main() {
     assert (rc == TREXIO_SUCCESS || rc == TREXIO_FILE_ERROR); /* OK if file doesn't exist */
     rc = trexio_remove_file("test_all2.h5");
     assert (rc == TREXIO_SUCCESS || rc == TREXIO_FILE_ERROR); /* OK if file doesn't exist */
+
+#ifndef _WIN32
+    /* The dangling-symbolic-link part below uses these two names; removing
+     * them up front (trexio_remove_file is a no-op on a missing path) keeps a
+     * repeated run of this test smooth after a failed one. */
+    rc = trexio_remove_file("test_cp_dangling");
+    assert (rc == TREXIO_SUCCESS);
+    rc = trexio_remove_file("test_cp_target");
+    assert (rc == TREXIO_SUCCESS);
+#endif
     
     test_write("test_all.h5" , TREXIO_HDF5);
     rc = trexio_cp ("test_all.h5", "test_all2.h5");
     assert (rc == TREXIO_SUCCESS);
     test_read ("test_all2.h5", TREXIO_HDF5);
+
+#ifndef _WIN32
+    /* A dangling symbolic link is a directory entry, so it is an existing
+     * destination: the copy must refuse it instead of writing through it and
+     * creating its target. */
+    assert (symlink("test_cp_target", "test_cp_dangling") == 0);
+    rc = trexio_cp("test_all.h5", "test_cp_dangling");
+    assert (rc == TREXIO_FILE_ERROR);
+    FILE* copied_target = fopen("test_cp_target", "rb");
+    assert (copied_target == NULL);
+    assert (unlink("test_cp_dangling") == 0);
+#endif
     
     rc = trexio_remove_file("test_all.h5");
     assert (rc == TREXIO_SUCCESS);
