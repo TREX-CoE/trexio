@@ -19,6 +19,7 @@ set(Tests_text
   overwrite_all_text
   pre_close
   nao_radial
+  threads_text
   )
 
 if(TREXIO_USE_HDF5)
@@ -38,6 +39,7 @@ if(TREXIO_USE_HDF5)
     io_state_energy_hdf5
     delete_group_hdf5
     overwrite_all_hdf5
+    threads_hdf5
     )
 
 # Set ${Tests} variable to the complete list of tests.
@@ -48,11 +50,14 @@ endif()
 
 # The in-memory back end is always available.
 list(APPEND Tests io_memory)
+list(APPEND Tests threads_memory)
 
 # Compile each TREXIO test as an executable and add them to CTest using add_test.
+# The threads tests call pthread_create directly, so the link line names
+# Threads::Threads (found by the top-level CMakeLists.txt).
 foreach(Test ${Tests})
   add_executable(${Test} ${Test}.c)
-  target_link_libraries(${Test} PRIVATE trexio::trexio)
+  target_link_libraries(${Test} PRIVATE trexio::trexio Threads::Threads)
   add_test(NAME ${Test} COMMAND $<TARGET_FILE:${Test}>)
 endforeach()
 
