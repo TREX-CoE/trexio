@@ -113,15 +113,16 @@ jobs:
           name: test-report-ubuntu
           path: test-suite.log
 
-      - name: create venv with swig 4.1
+      - name: create venv with swig 4.2.1
         run: |
           python3 -m venv trexio-venv
           source trexio-venv/bin/activate
-          pip install swig==4.1
+          pip install swig==4.2.1
 
       - name: install Python API
         run: |
           source trexio-venv/bin/activate
+          make SWIG="$(command -v swig)" -W src/pytrexio.i src/pytrexio_wrap_long_long.c
           make python-install
 
       - name: check Python API
@@ -133,11 +134,26 @@ jobs:
         run: |
           source trexio-venv/bin/activate
           pip install swig==4.3
+          make SWIG="$(command -v swig)" -W src/pytrexio.i src/pytrexio_wrap_long_long.c
           make python-install
 
       - name: check Python API with swig 4.3
         run: |
           source trexio-venv/bin/activate
+          python -m pip install abi3audit numpy==1.23.5
+          make python-test
+          abi3audit --strict python/dist/trexio-*-cp310-abi3-*.whl
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: check the same wheel on Python 3.12
+        run: |
+          python3 -m venv trexio-abi3-venv
+          source trexio-abi3-venv/bin/activate
+          python -m pip install --only-binary=:all: python/dist/trexio-*-cp310-abi3-*.whl pytest
+          python -c "from trexio import _pytrexio; assert _pytrexio.__file__.endswith('.abi3.so')"
           make python-test
 
       - name: build and move Python API distribution

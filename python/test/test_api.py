@@ -229,6 +229,24 @@ class TestIO:
             self.test_file.close()
 
 
+    def test_string_list_encoding_error(self, tmp_path):
+        """The SWIG typemap must propagate UTF-8 errors before calling TREXIO."""
+        from trexio import pytrexio
+
+        self.open(filename=str(tmp_path / 'encoding_error'))
+        try:
+            trexio.write_metadata_author_num(self.test_file, 2)
+            with pytest.raises(UnicodeEncodeError):
+                pytrexio.trexio_write_metadata_author(
+                    self.test_file.pytrexio_s, ['valid', '\ud800'], 16)
+            assert not trexio.has_metadata_author(self.test_file)
+            # The failed conversion must leave the file usable.
+            trexio.write_metadata_author(self.test_file, ['first', 'second'])
+            assert trexio.read_metadata_author(self.test_file) == ['first', 'second']
+        finally:
+            self.test_file.close()
+
+
     def test_array_1D(self):
         """Write array of charges."""
         self.open()
