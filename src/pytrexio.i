@@ -5,6 +5,12 @@
    which knows the size of long on the target, instead of being defined here. */
 %{
 #define SWIG_FILE_WITH_INIT
+/* Only the standalone wheel build requests the Limited API. Native builds can
+   still use older SWIG versions, but must not supply a wrapper for ABI3 wheels:
+   SWIG's Stable ABI support was introduced in 4.2. */
+#if defined(Py_LIMITED_API) && SWIG_VERSION < 0x040200
+#error "ABI3 wheels require a wrapper generated with SWIG 4.2 or newer."
+#endif
 /* Include the headers in the wrapper code */
 #include "trexio_s.h"
 #include "trexio.h"
@@ -120,7 +126,9 @@ import_array();
 
 /* This tells SWIG to treat char ** dset_in pattern as a special case
    Enables access to trexio_[...]_write_dset_str set of functions directly, i.e.
-   by converting input list of strings from Python into char ** of C
+   by converting input list of strings from Python into char ** of C.
+   PyUnicode_AsUTF8AndSize is in the Stable ABI since Python 3.10. Its borrowed
+   buffer stays alive with the input list for the duration of the TREXIO call.
 */
 %typemap(in) char** dset_in {
   /* Check if is a list */
@@ -131,7 +139,11 @@ import_array();
     for (i = 0; i < size; i++) {
       PyObject *o = PyList_GetItem($input, i);
       if (PyUnicode_Check(o)) {
-        $1[i] = PyUnicode_AsUTF8(PyList_GetItem($input,i));
+        $1[i] = PyUnicode_AsUTF8AndSize(o, NULL);
+        if ($1[i] == NULL) {
+          free($1);
+          return NULL;
+        }
       } else {
         PyErr_Format(PyExc_TypeError, "list must contain strings. %d/%d element was not string.", i, size);
         free($1);

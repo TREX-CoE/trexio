@@ -1,312 +1,291 @@
-
-# Controls when the workflow will run
+# Include [wheel build] in a master commit to trigger the existing release flow.
 on:
-  # Run this workflow after the TREXIO CI completed
   workflow_run:
-    workflows: [ "TREXIO CI" ]
-    branches: [ master ]
-    types:
-      - completed
+    workflows: ["TREXIO CI"]
+    branches: [master]
+    types: [completed]
 
 permissions:
   contents: read
-  actions: write
+  actions: read
 
-# Workflow to build and publish wheels.
-# in the get_commit_message job: Include [wheel build] in your commit message to trigger this build.
 name: Build CPython wheels
 jobs:
-
   get_commit_message:
     if: ${{ github.event.workflow_run.conclusion == 'success' && github.repository == 'trex-coe/trexio' }}
-    name: Get commit message
     runs-on: ubuntu-22.04
     outputs:
       message: ${{ steps.commit_message.outputs.message }}
     steps:
-      - name: Checkout the repo
-        uses: actions/checkout@v4
-        # Gets the correct commit message for pull request
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Get commit message
         id: commit_message
-        run: |
-          set -xe
-          COMMIT_MSG=$(git log --no-merges -1 --oneline)
-          echo "message=$COMMIT_MSG" >> $GITHUB_OUTPUT
-          echo github.ref ${{ github.ref }}
+        run: echo "message=$(git log --no-merges -1 --oneline)" >> "$GITHUB_OUTPUT"
 
-
-  build_macos_wheels:
-    name: build wheels for different versions of cpython on macos 
+  build_wheels:
+    name: ABI3 wheel (${{ matrix.target }})
     needs: get_commit_message
-    if: >-
-      contains(needs.get_commit_message.outputs.message, '[wheel build]') ||
-      (github.repository == 'trex-coe/trexio' && startswith(github.ref, 'refs/tags/v'))
-    runs-on: ${{ matrix.buildplat[0] }}
-    env:
-      HDF5_INSTALLDIR: "/Users/runner/work/trexio/trexio/hdf5"
+    if: contains(needs.get_commit_message.outputs.message, '[wheel build]')
+    runs-on: ${{ matrix.runner }}
     strategy:
-      # Ensure that a wheel builder finishes even if another fails
       fail-fast: false
       matrix:
-        # Github Actions doesn't support pairing matrix values together, let's improvise
-        # https://github.com/github/feedback/discussions/7835#discussioncomment-1769026
-        buildplat:
-          - [macos-15-intel, macosx_x86_64]
-          - [macos-15, macosx_arm64]
-        # test config
-        python: ["cp39", "cp310", "cp311", "cp312", "cp313", "cp314"]
-        exclude:
-          - buildplat: [macos-15, macosx_arm64]
-            python: ["cp39", "cp310"]
-
+        include:
+          - target: manylinux2014_x86_64
+            runner: ubuntu-22.04
+            arch: x86_64
+            image: ghcr.io/q-posev/hdf5_1_12_on_2014_x86_64@sha256:bfe3302544af2a73d21173057c35e03a7feaa8b88acf172b65878015c923a806
+          - target: manylinux_2_28_x86_64
+            runner: ubuntu-22.04
+            arch: x86_64
+            image: ghcr.io/q-posev/hdf5_1_12_on_2_28_x86_64@sha256:154daaad418bff8a23ad07937b6e3a52a0a4da1a25ec04fd6dcd4a653ea4e1d0
+          # ARM image inventories/digests have not yet been supplied. Preflight
+          # verifies CPython 3.10 and HDF5 before starting the build.
+          - target: manylinux2014_aarch64
+            runner: ubuntu-22.04-arm
+            arch: aarch64
+            image: ghcr.io/q-posev/hdf5_1_12_on_2014_aarch64:latest
+          - target: manylinux_2_28_aarch64
+            runner: ubuntu-22.04-arm
+            arch: aarch64
+            image: ghcr.io/q-posev/hdf5_1_12_on_2_28_aarch64:latest
+          - target: macosx_10_9_x86_64
+            runner: macos-15-intel
+            arch: x86_64
+            deployment: '10.9'
+          - target: macosx_11_0_arm64
+            runner: macos-15
+            arch: arm64
+            deployment: '11.0'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - uses: actions/setup-python@v5
+        id: py310
         with:
-          python-version: "3.x"
+          python-version: '3.10'
+      - uses: actions/setup-python@v5
+        id: py312
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-python@v5
+        id: py314
+        with:
+          python-version: '3.14'
 
-      - name: install dependencies
+      # Bind downloads to this successful run; never pick a different source
+      # archive just because another master run has finished in the meantime.
+      - uses: actions/download-artifact@v4
+        with:
+          name: pytrexio-source
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: source
+      - name: Unpack the prepared Python sdist
+        shell: bash
         run: |
-          brew install emacs
-          brew install automake
-          brew install libtool
-          pip install swig==4.3
+          set -euo pipefail
+          shopt -s nullglob
+          sources=(source/trexio-*.tar.gz)
+          test "${#sources[@]}" = 1
+          shasum -a 256 "${sources[0]}"
+          mkdir wheel-source
+          tar -xzf "${sources[0]}" --strip-components=1 -C wheel-source
+
+      - name: Configure Linux HDF5 image and repair policy
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.image }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          docker pull "$IMAGE"
+          docker image inspect "$IMAGE" --format '{{json .RepoDigests}}'
+          docker run --rm "$IMAGE" bash -ec '
+            /opt/python/cp310-cp310/bin/python --version
+            test -f /usr/local/include/hdf5.h
+            /usr/local/bin/h5cc -showconfig
+            auditwheel --version
+          '
+          echo "CIBW_MANYLINUX_X86_64_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo "CIBW_MANYLINUX_AARCH64_IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          echo 'CIBW_ENVIRONMENT=H5_CFLAGS="-I/usr/local/include" H5_LDFLAGS="-L/usr/local/lib"' >> "$GITHUB_ENV"
+          echo "CIBW_REPAIR_WHEEL_COMMAND_LINUX=auditwheel repair --plat $TARGET -w {dest_dir} {wheel}" >> "$GITHUB_ENV"
+
+      - name: Configure macOS deployment target
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          DEPLOYMENT: ${{ matrix.deployment }}
+        run: |
+          echo "MACOSX_DEPLOYMENT_TARGET=$DEPLOYMENT" >> "$GITHUB_ENV"
+          echo "HDF5_INSTALLDIR=$RUNNER_TEMP/hdf5" >> "$GITHUB_ENV"
+          echo "CIBW_ENVIRONMENT=H5_CFLAGS=\"-I$RUNNER_TEMP/hdf5/include\" H5_LDFLAGS=\"-L$RUNNER_TEMP/hdf5/lib\"" >> "$GITHUB_ENV"
 
       - uses: actions/cache@v4
+        if: runner.os == 'macOS'
         id: cache-hdf5
         with:
-          path: $HDF5_INSTALLDIR
-          key: ${{ matrix.buildplat[0] }}-hdf5
+          path: ${{ runner.temp }}/hdf5
+          key: hdf5-1.12.3-${{ matrix.runner }}-${{ matrix.arch }}-${{ matrix.deployment }}-clang-v1
 
-      - name: install hdf5
-        if: ${{ steps.cache-hdf5.outputs.cache-hit != 'true' }}
+      - name: Build macOS HDF5
+        if: runner.os == 'macOS' && steps.cache-hdf5.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          wget https://github.com/HDFGroup/hdf5/archive/refs/tags/hdf5-1_12_3.tar.gz
-          tar -xzf hdf5-1_12_3.tar.gz
-          cd  hdf5-hdf5-1_12_3
-          if [[ "$ARCH" == "arm64" ]]; then
-            export MACOSX_DEPLOYMENT_TARGET="11.0"
-          else
-            export MACOSX_DEPLOYMENT_TARGET="10.9"
-          fi
+          set -euo pipefail
+          brew install autoconf automake libtool
+          curl -fL https://github.com/HDFGroup/hdf5/archive/refs/tags/hdf5-1_12_3.tar.gz -o "$RUNNER_TEMP/hdf5.tar.gz"
+          tar -xzf "$RUNNER_TEMP/hdf5.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/hdf5-hdf5-1_12_3"
           ./autogen.sh
-          ./configure CC=gcc-14 --prefix $HDF5_INSTALLDIR --enable-build-mode=production --with-szlib
+          ./configure CC=clang --prefix="$HDF5_INSTALLDIR" --enable-build-mode=production --with-szlib
           make -j3
           make install
 
-      - name: configure with autotools
-        run: |
-          ./autogen.sh
-          export PATH=${PATH}:${HDF5_INSTALLDIR}/bin
-          ./configure FC=gfortran-14 --enable-silent-rules
-          make -j3
-          
-      - name: prepare python 
-        run: |
-          make python-install
-
-      - name: cleanup python 
-        run: |
-          rm -rf src/ tools/ 
-          mv python/* .
-
-      - name: Build wheels
+      - name: Build and repair one ABI3 wheel
         uses: pypa/cibuildwheel@9c00cb4f6b517705a3794b22395aedc36257242c  # v3.2.1
+        with:
+          package-dir: wheel-source
+          output-dir: wheelhouse
         env:
-          CIBW_BUILD: ${{ matrix.python }}-${{ matrix.buildplat[1] }}
+          CIBW_BUILD: cp310-manylinux* cp310-macosx*
+          CIBW_ARCHS: ${{ matrix.arch }}
+          CIBW_BUILD_FRONTEND: build
           CIBW_BUILD_VERBOSITY: 1
-          CIBW_BUILD_FRONTEND: "build"
-          CIBW_ENVIRONMENT: H5_CFLAGS="-I/Users/runner/work/trexio/trexio/hdf5/include" H5_LDFLAGS="-L/Users/runner/work/trexio/trexio/hdf5/lib"
-        # disable pytest-ing for now - does not work as expected via CIBW on MacOS --> Ask Anthony to test locally  
-        #CIBW_TEST_REQUIRES: pytest
-        #CIBW_TEST_COMMAND: "python3 -m pytest -v test/test_api.py"
+          CIBW_REPAIR_WHEEL_COMMAND_MACOS: delocate-wheel --require-archs {delocate_archs} -w {dest_dir} -v {wheel}
 
+      - name: Audit the repaired artifact
+        shell: bash
+        env:
+          PYTHON: ${{ steps.py312.outputs.python-path }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          wheels=(wheelhouse/*.whl)
+          test "${#wheels[@]}" = 1
+          [[ "${wheels[0]}" == wheelhouse/trexio-*-cp310-abi3-*.whl ]]
+          platforms=${wheels[0]##*-}
+          platforms=${platforms%.whl}
+          [[ ".$platforms." == *".$TARGET."* ]]
+          unzip -Z1 "${wheels[0]}" | grep -Fx 'trexio/_pytrexio.abi3.so'
+          "$PYTHON" -m pip install abi3audit
+          "$PYTHON" -m abi3audit --strict "${wheels[0]}"
 
-      - uses: actions/upload-artifact@v4 # v4.3.6
+      # Linux tests run on the host without /usr/local HDF5 from the container.
+      # Hide the macOS prefix too, so missing bundled libraries cannot pass.
+      - name: Hide macOS build dependencies
+        if: runner.os == 'macOS'
+        run: mv "$HDF5_INSTALLDIR" "${HDF5_INSTALLDIR}-hidden"
+      - name: Test the exact repaired wheel across Python and NumPy versions
+        shell: bash
+        env:
+          PY310: ${{ steps.py310.outputs.python-path }}
+          PY312: ${{ steps.py312.outputs.python-path }}
+          PY314: ${{ steps.py314.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          wheels=("$GITHUB_WORKSPACE"/wheelhouse/*.whl)
+          tests="$GITHUB_WORKSPACE/python/test"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          interpreters=("$PY310" "$PY310" "$PY312" "$PY314")
+          numpy_versions=('numpy==1.23.5' 'numpy>=2' 'numpy>=2' 'numpy>=2')
+          cd "$work"
+          for i in "${!interpreters[@]}"; do
+            "${interpreters[$i]}" -m venv "$work/venv-$i"
+            python="$work/venv-$i/bin/python"
+            "$python" -m pip install --only-binary=:all: "${wheels[0]}" "${numpy_versions[$i]}" pytest
+            # Memory tests can skip an unavailable backend; require all three.
+            "$python" -I -c '
+          import trexio as t
+          from trexio import _pytrexio as c
+          assert all(c.trexio_has_back_end(b) for b in (t.TREXIO_HDF5, t.TREXIO_TEXT, t.TREXIO_MEMORY))
+          '
+            "$python" -I -m pytest -v --all "$tests/test_api.py" "$tests/test_memory.py"
+          done
+      - name: Restore macOS cache prefix
+        if: always() && runner.os == 'macOS'
+        run: |
+          if test -d "${HDF5_INSTALLDIR}-hidden"; then
+            mv "${HDF5_INSTALLDIR}-hidden" "$HDF5_INSTALLDIR"
+          fi
+      - uses: actions/upload-artifact@v4
         with:
-          name: pytrexio-${{ matrix.python }}-${{ matrix.buildplat[1] }}-wheels
-          path: ./wheelhouse/*.whl
+          name: pytrexio-${{ matrix.target }}-wheels
+          path: wheelhouse/*.whl
+          if-no-files-found: error
 
-
-  build_linux_x86_wheels:
-    name: build wheels for different versions of cpython on manylinux_x86_64
-    needs: get_commit_message
-    if: >-
-      contains(needs.get_commit_message.outputs.message, '[wheel build]') ||
-      (github.repository == 'trex-coe/trexio' && startswith(github.ref, 'refs/tags/v'))
+  collect_wheels:
+    name: Check the complete release artifact set
+    needs: build_wheels
     runs-on: ubuntu-22.04
-    strategy:
-      matrix:
-        manylinux_tag: [2014_x86_64, 2_28_x86_64]
-  
     steps:
-      - name: Checkout the branch
-        uses: actions/checkout@v4
-  
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
-  
-      - name: Install build dependencies
-        run: python -m pip install -U setuptools
-  
-      - name: Compute the PYTREXIO_VERSION environment variable
-        run: echo "PYTREXIO_VERSION=$(grep __version__ python/pytrexio/_version.py | cut -d\  -f3 | tr -d '"')" >> $GITHUB_ENV
-  
-      - name: Print the PYTREXIO_VERSION
-        run: echo ${{ env.PYTREXIO_VERSION }}
-  
-      # Conventional download-artifact action does not work for artifact produced in a different workflow,
-      # which is the case here (TREXIO CI produced the Python API distribution tarball)
-      - name: Download the Python API distribution tarball
-        uses: dawidd6/action-download-artifact@v2
+          python-version: '3.12'
+      # Keep each artifact directory until duplicate names have been checked.
+      - uses: actions/download-artifact@v4
         with:
-          # Specify the name of the workflow file which uploaded the tarball
-          workflow: actions.yml
-          workflow_conclusion: success
+          pattern: pytrexio-*-wheels
+          path: collected
+      - uses: actions/download-artifact@v4
+        with:
           name: pytrexio-source
-          path: python
-  
-      # at the moment we have to pull the custom container with pre-installed HDF5
-      # the containers are built and stored in GitHub container registry ghcr.io/q-posev
-      - name: Pull the manylinux Docker container with HDF5
-        run: docker pull ghcr.io/q-posev/hdf5_1_12_on_${{ matrix.manylinux_tag }}:latest
-  
-      - name: Build wheels for different versions of CPython inside the Docker container
-        run: >
-          docker run --rm
-          --env PLAT=manylinux${{ matrix.manylinux_tag }}
-          --volume $(pwd):/tmp
-          --workdir /tmp
-          ghcr.io/q-posev/hdf5_1_12_on_${{ matrix.manylinux_tag }}
-          /bin/bash build_manylinux_wheels.sh trexio-${{ env.PYTREXIO_VERSION }}.tar.gz
-        working-directory: python
-  
-      - name: Upload produced wheels as artifacts
-        uses: actions/upload-artifact@v4 # v4.3.6
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Check unique filenames and expected artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for wheel in collected/pytrexio-*-wheels/*.whl; do
+            test ! -e "dist/$(basename "$wheel")"
+            cp "$wheel" dist/
+          done
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          sources=(dist/trexio-*.tar.gz)
+          test "${#wheels[@]}" = 6
+          test "${#sources[@]}" = 1
+          python -m pip install twine
+          python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
         with:
-          name: pytrexio-manylinux-${{ matrix.manylinux_tag }}-wheels
-          path: ./python/wheelhouse/*.whl
+          name: pytrexio-release
+          path: dist/*
+          if-no-files-found: error
 
-
-  build_linux_arm_wheels:
-    name: build wheels for different versions of cpython on manylinux_x86_64
-    needs: get_commit_message
-    if: >-
-      contains(needs.get_commit_message.outputs.message, '[wheel build]') ||
-      (github.repository == 'trex-coe/trexio' && startswith(github.ref, 'refs/tags/v'))
-    runs-on: ubuntu-22.04-arm
-    strategy:
-      matrix:
-        manylinux_tag: [2014_aarch64, 2_28_aarch64]
-  
-    steps:
-      - name: Checkout the branch
-        uses: actions/checkout@v4
-  
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.10'
-  
-      - name: Install build dependencies
-        run: python -m pip install -U setuptools
-  
-      - name: Compute the PYTREXIO_VERSION environment variable
-        run: echo "PYTREXIO_VERSION=$(grep __version__ python/pytrexio/_version.py | cut -d\  -f3 | tr -d '"')" >> $GITHUB_ENV
-  
-      - name: Print the PYTREXIO_VERSION
-        run: echo ${{ env.PYTREXIO_VERSION }}
-  
-      # Conventional download-artifact action does not work for artifact produced in a different workflow,
-      # which is the case here (TREXIO CI produced the Python API distribution tarball)
-      - name: Download the Python API distribution tarball
-        uses: dawidd6/action-download-artifact@v2
-        with:
-          # Specify the name of the workflow file which uploaded the tarball
-          workflow: actions.yml
-          workflow_conclusion: success
-          name: pytrexio-source
-          path: python
-  
-      # at the moment we have to pull the custom container with pre-installed HDF5
-      # the containers are built and stored in GitHub container registry ghcr.io/q-posev
-      - name: Pull the manylinux Docker container with HDF5
-        run: docker pull ghcr.io/q-posev/hdf5_1_12_on_${{ matrix.manylinux_tag }}:latest
-  
-      - name: Build wheels for different versions of CPython inside the Docker container
-        run: >
-          docker run --rm
-          --env PLAT=manylinux${{ matrix.manylinux_tag }}
-          --volume $(pwd):/tmp
-          --workdir /tmp
-          ghcr.io/q-posev/hdf5_1_12_on_${{ matrix.manylinux_tag }}
-          /bin/bash build_manylinux_wheels.sh trexio-${{ env.PYTREXIO_VERSION }}.tar.gz
-        working-directory: python
-  
-      - name: Upload produced wheels as artifacts
-        uses: actions/upload-artifact@v4 # v4.3.6
-        with:
-          name: pytrexio-manylinux-${{ matrix.manylinux_tag }}-wheels
-          path: ./python/wheelhouse/*.whl
-
-  
   publish_wheels:
-    name: Publish all wheels on PyPI
-    needs: [build_linux_x86_wheels, build_linux_arm_wheels, build_macos_wheels]
-    if: github.repository == 'trex-coe/trexio'
+    name: Publish validated wheels on PyPI
+    needs: collect_wheels
+    # First run builds, tests and collects only. Enable this job after CI passes
+    # and select the Test PyPI step below for the publication rehearsal.
+    if: ${{ false && github.repository == 'trex-coe/trexio' }}
     runs-on: ubuntu-22.04
     permissions:
-      # IMPORTANT: this permission is mandatory for trusted publishing
       id-token: write
-  
+      actions: read
     steps:
-      - name: Checkout the branch
-        uses: actions/checkout@v4
-  
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/download-artifact@v4
         with:
-          python-version: '3.10'
-  
-      - name: Install build dependencies
-        run: python -m pip install -U setuptools twine
-  
-      - name: Download the build artifacts (wheels) of this workflow
-        uses: actions/download-artifact@v4
-        with:
+          name: pytrexio-release
           path: dist
-  
-      - name: Download the Python API distribution tarball
-        uses: dawidd6/action-download-artifact@v2
-        with:
-          workflow: actions.yml
-          workflow_conclusion: success
-          name: pytrexio-source
-          path: dist
-  
-      # The artifacts have to be in dist/ directory so that
-      # pypa/gh-action-pypi-publish action can discover them
-      - name: Display and rearrange the downloaded artifacts
-        run: |
-          ls -R
-          mv pytrexio-*-wheels/trexio-*.whl ./
-          rm -rf -- pytrexio-*-wheels/
-          ls -sh -w 1
-        working-directory: dist
-  
-      # - name: Publish distribution 📦 to Test PyPI
+
+      # After the first CI validation succeeds, switch these two steps for a
+      # Test PyPI rehearsal. Configure its trusted publisher before enabling it.
+      # - name: Publish distribution to Test PyPI
       #   uses: pypa/gh-action-pypi-publish@release/v1
       #   with:
-      #     repository_url: https://test.pypi.org/legacy/
+      #     repository-url: https://test.pypi.org/legacy/
       #     verbose: true
-      #   ##verify-metadata: false
 
-      - name: Publish distribution 📦 to PyPI
+      - name: Publish distribution to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
-        ##if: startsWith(github.ref, 'refs/tags')
