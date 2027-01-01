@@ -166,9 +166,17 @@ jobs:
           PYTHON: ${{ steps.py312.outputs.python-path }}
           TARGET: ${{ matrix.target }}
         run: |
-          "$PYTHON" -m pip install abi3audit packaging
-          "$PYTHON" .github/scripts/check_wheels.py wheelhouse --platform "$TARGET"
-          "$PYTHON" -m abi3audit --strict wheelhouse/*.whl
+          set -euo pipefail
+          shopt -s nullglob
+          wheels=(wheelhouse/*.whl)
+          test "${#wheels[@]}" = 1
+          [[ "${wheels[0]}" == wheelhouse/trexio-*-cp310-abi3-*.whl ]]
+          platforms=${wheels[0]##*-}
+          platforms=${platforms%.whl}
+          [[ ".$platforms." == *".$TARGET."* ]]
+          unzip -Z1 "${wheels[0]}" | grep -Fx 'trexio/_pytrexio.abi3.so'
+          "$PYTHON" -m pip install abi3audit
+          "$PYTHON" -m abi3audit --strict "${wheels[0]}"
 
       # Linux tests run on the host without /usr/local HDF5 from the container.
       # Hide the macOS prefix too, so missing bundled libraries cannot pass.
@@ -182,7 +190,26 @@ jobs:
           PY312: ${{ steps.py312.outputs.python-path }}
           PY314: ${{ steps.py314.outputs.python-path }}
         run: |
-          "$PY312" .github/scripts/test_wheel.py wheelhouse python "$PY310" "$PY312" "$PY314"
+          set -euo pipefail
+          wheels=("$GITHUB_WORKSPACE"/wheelhouse/*.whl)
+          tests="$GITHUB_WORKSPACE/python/test"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          interpreters=("$PY310" "$PY310" "$PY312" "$PY314")
+          numpy_versions=('numpy==1.23.5' 'numpy>=2' 'numpy>=2' 'numpy>=2')
+          cd "$work"
+          for i in "${!interpreters[@]}"; do
+            "${interpreters[$i]}" -m venv "$work/venv-$i"
+            python="$work/venv-$i/bin/python"
+            "$python" -m pip install --only-binary=:all: "${wheels[0]}" "${numpy_versions[$i]}" pytest
+            # Memory tests can skip an unavailable backend; require all three.
+            "$python" -I -c '
+          import trexio as t
+          from trexio import _pytrexio as c
+          assert all(c.trexio_has_back_end(b) for b in (t.TREXIO_HDF5, t.TREXIO_TEXT, t.TREXIO_MEMORY))
+          '
+            "$python" -I -m pytest -v --all "$tests/test_api.py" "$tests/test_memory.py"
+          done
       - name: Restore macOS cache prefix
         if: always() && runner.os == 'macOS'
         run: |
@@ -200,9 +227,6 @@ jobs:
     needs: build_wheels
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -226,8 +250,12 @@ jobs:
             test ! -e "dist/$(basename "$wheel")"
             cp "$wheel" dist/
           done
-          python -m pip install packaging twine
-          python .github/scripts/check_wheels.py dist
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          sources=(dist/trexio-*.tar.gz)
+          test "${#wheels[@]}" = 6
+          test "${#sources[@]}" = 1
+          python -m pip install twine
           python -m twine check dist/*
       - uses: actions/upload-artifact@v4
         with:
