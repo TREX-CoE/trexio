@@ -11,8 +11,23 @@ can be used to convert data from one input/output file format into another.
 
 ## Requirements
 
-- python3  (>= 3.6)
-- numpy
+- CPython (>= 3.10)
+- numpy (>= 1.23.5)
+
+The standalone package builds a `cp310-abi3` wheel containing
+`_pytrexio.abi3.so`. One wheel can be installed on CPython 3.10 and newer for
+the same operating system, architecture and libc target. Free-threaded Python
+builds are not covered by this ABI. NumPy has its own ABI: build with NumPy
+2.0 or newer to support both NumPy 1.23.5 and NumPy 2.x at runtime.
+
+When preparing a Python source distribution from a Git checkout, configure
+with SWIG 4.2 or newer on `PATH` and regenerate the wrappers before staging with
+`make python/trexio/pytrexio.py`. Published source distributions already contain
+the wrapper, so installing them does not require SWIG. After building a wheel,
+run `abi3audit --strict dist/trexio-*.whl`; the filename alone does not prove
+Stable ABI compatibility. Autotools and CMake installations still build a
+module for their selected interpreter; the ABI3 settings apply to the
+standalone setuptools build.
 
 ## Installation from PyPI
 

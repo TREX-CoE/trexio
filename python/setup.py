@@ -50,7 +50,8 @@ c_files = sorted(os.path.basename(code) for code in
 with open("README.md", "r") as fh:
     long_description = fh.read()
 
-VERSIONFILE = "pytrexio/_version.py"
+# Read the staged package version, which is also included in the Python sdist.
+VERSIONFILE = "trexio/_version.py"
 try:
     exec(open(VERSIONFILE).read())
 except:
@@ -128,6 +129,8 @@ if h5_present:
                             sources = [os.path.join(srcpath, code) for code in c_files],
                             include_dirs = [h5_cflags, srcpath, numpy_includedir],
                             libraries = ['hdf5' ],
+                            define_macros = [('Py_LIMITED_API', '0x030A0000')],
+                            py_limited_api = True,
                             extra_compile_args = compile_args,
                             extra_link_args = [h5_ldflags]
                             )
@@ -135,6 +138,8 @@ else:
     pytrexio_module = Extension('trexio._pytrexio',
                             sources = [os.path.join(srcpath, code) for code in c_files],
                             include_dirs = [srcpath, numpy_includedir],
+                            define_macros = [('Py_LIMITED_API', '0x030A0000')],
+                            py_limited_api = True,
                             extra_compile_args = compile_args
                             )
 
@@ -168,6 +173,6 @@ setup(name             = 'trexio',
          "Operating System :: Unix",
          "Operating System :: MacOS"
       ],
-      python_requires = ">=3.6",
-      install_requires = ['numpy>=1.17.3']
+      python_requires = ">=3.10",
+      install_requires = ['numpy>=1.23.5']
       )
